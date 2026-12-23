@@ -18,18 +18,18 @@ public sealed class JwtTokenService(IOptions<JwtOptions> jwtOptions) : IJwtToken
         var expiresAtUtc = DateTime.UtcNow.AddMinutes(_jwtOptions.ExpirationMinutes);
         var claims = new[]
         {
-            new Claim(JwtRegisteredClaimNames.Sub, user.Id),
-            new Claim(JwtRegisteredClaimNames.UniqueName, user.UserName),
-            new Claim(ClaimTypes.Name, user.UserName),
-            new Claim(ClaimTypes.Role, user.Role),
-            new Claim("userId", user.Id),
-            new Claim("role", user.Role)
+            new Claim(JwtRegisteredClaimNames.Sub, user.Id),//사용자 식별용
+            new Claim(JwtRegisteredClaimNames.UniqueName, user.UserName),//Jwt에서 정의한 이름
+            new Claim(ClaimTypes.Name, user.UserName),//
+            new Claim(ClaimTypes.Role, user.Role),//역할 검사용
+            new Claim("userId", user.Id),//사용가능한 Id값
+            new Claim("role", user.Role)//컨트롤러가 사용하는 클레임(멱할 검사용)
         };
 
         var credentials = new SigningCredentials(
             new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtOptions.SecretKey)),
             SecurityAlgorithms.HmacSha256);
-
+    
         var token = new JwtSecurityToken(
             issuer: _jwtOptions.Issuer,
             audience: _jwtOptions.Audience,
