@@ -1,5 +1,12 @@
 # 변경사항 요약
 
+## 2026-12-03 - AI 하네스 정리 (실제 코드와 다른 내용 수정·제거)
+
+- 목적: 하네스(AGENTS.md, .codex)가 실제 소스와 어긋나거나 중복된 부분을 정리했습니다. 파일은 가능한 한 유지하고 내용만 바로잡았습니다.
+- 변경 영역: AGENTS.md(도메인 상태·구조·명령·csproj 경로·스킬/에이전트 목록), .codex/codex.md와 .codex/Codex/*(실제 엔드포인트·DbSet·net10.0 반영, AGENTS.md 중복 가드레일 제거), 스킬(aspnet-api-arch 재작성, jwt-auth-flow, efcore-mysql-persistence, player-save-flow, dotnet-server-verify, test-guide, security-checklist, code-review, performance-review, commit scope-guide, csharp-game-arch의 중복 문단 제거), 에이전트(git-manager, inform-finder), hooks(도메인 목록에 GameSession·Reward 추가, 프롬프트 키워드에 단어 경계 적용, 존재하지 않는 업서트 안내 수정). 루트의 layer-patterns.md와 scope-guide.md는 존재하지 않는 클래스와 범위를 다루는 전혀 다른 내용이라 삭제했습니다.
+- 검증: 훅 5개 셀프 테스트 실행, 문서 내 경로·명령을 실제 파일과 대조. C# 코드는 변경하지 않아 빌드·테스트는 수행하지 않았습니다.
+- 남은 사용자 결정: .codex/hooks.json은 Codex 전용이라 Claude Code에서는 실행되지 않습니다(.claude/settings.json 연결 여부). CHANGE_SUMMARY.md가 길어(약 60KB) 오래된 항목 보관 방식, project_changes.md의 이미 구현된 Redis 요구사항 정리 여부. 커밋·push는 수행하지 않았습니다.
+
 ## 2026-10-09 - Redis 변경사항 논리 단위 커밋
 
 - 목적: 사용자 요청에 따라 Redis 세션 검증 구현을 현재 `feature/game-reward` 브랜치에서 논리 단위로 커밋합니다.
@@ -384,6 +391,14 @@
 - 검증: Release 빌드 경고·오류 0개, 자동 테스트 89개 통과, 워크플로 YAML 4개 파싱 및 브랜치·이미지·단계 순서·운영 배포 조건 검사 32개 통과, 참조 PowerShell 스크립트 구문 검사 및 `git diff --check` 통과.
 - 검증 범위: 이번 변경에서는 MySQL 스모크를 재실행하지 않았습니다. Ubuntu의 `pwsh`를 포함한 실제 GitHub Actions 실행은 변경사항 push 후 확인해야 합니다.
 - 남은 사용자 결정: 없음. 커밋·push·운영 배포는 수행하지 않았습니다.
+
+## 2026-12-21 - 훅 타임아웃을 60초로 확대
+
+- 목적: 사용자 요청에 따라 훅 실행 제한 시간을 1분으로 늘립니다.
+- 변경 영역: `.codex/hooks.json`의 UserPromptSubmit·PreToolUse·PermissionRequest·PostToolUse·SubagentStop·Stop.
+- 반영 내용: 기존 10·20·30초의 제한을 모두 60초로 통일했습니다. 훅 명령과 개별 활성화 상태는 유지합니다.
+- 검증: JSON의 6개 command 핸들러가 모두 timeout 60을 가지는 것을 확인했습니다. PreToolUse·PostToolUse 자체 테스트 모두 통과했으며 합계 약 3.7초가 걸렸습니다. 훅 설정의 diff 공백 검사도 통과했습니다.
+- 적용 참고: Codex는 변경된 훅 정의의 재신뢰를 요구할 수 있습니다. 사용자 전역 설정에서 PermissionRequest 훅은 비활성 상태였으며 변경하지 않았습니다.
 
 ## 2026-09-19 - CI 회원가입 스모크 요청 제한 기준 수정
 
