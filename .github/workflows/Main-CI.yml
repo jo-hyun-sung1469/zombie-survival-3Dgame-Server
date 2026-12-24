@@ -130,7 +130,12 @@ jobs:
         run: bash deployment/scripts/test-migration-baseline.sh
 
       - name: Start disposable production topology
-        run: docker compose --env-file app.env.example up --detach --wait --wait-timeout 180 mysql app caddy
+        run: |
+          export COMPOSE_FILE=compose.yaml:deployment/compose.ci.yaml
+          printf 'COMPOSE_FILE=%s\n' "$COMPOSE_FILE" >> "$GITHUB_ENV"
+          docker compose --env-file app.env.example up --detach --wait --wait-timeout 180 mysql app caddy
+          caddy_endpoint="$(docker compose --env-file app.env.example port caddy 80)"
+          printf 'CADDY_TEST_URL=http://localhost:%s\n' "${caddy_endpoint##*:}" >> "$GITHUB_ENV"
 
       - name: Test Sentinel failover in disposable topology
         run: REDIS_FAILOVER_TEST=disposable bash deployment/scripts/test-redis-failover.sh
@@ -139,14 +144,14 @@ jobs:
         run: |
           docker compose --env-file app.env.example ps
           curl --fail --silent --show-error --retry 5 --retry-delay 2 http://127.0.0.1:5000/health
-          curl --fail --silent --show-error --retry 5 --retry-delay 2 http://localhost/live
+          curl --fail --silent --show-error --retry 5 --retry-delay 2 "${CADDY_TEST_URL}/live"
 
           public_health_status="$(curl \
             --silent \
             --show-error \
             --output /dev/null \
             --write-out '%{http_code}' \
-            http://localhost/health)"
+            "${CADDY_TEST_URL}/health")"
           if [[ "$public_health_status" != "404" ]]; then
             echo "Caddy가 공개 /health를 차단하지 않았습니다. HTTP 상태: ${public_health_status}" >&2
             exit 1
@@ -157,7 +162,7 @@ jobs:
             --show-error \
             --output /dev/null \
             --write-out '%{http_code}' \
-            http://localhost/health/)"
+            "${CADDY_TEST_URL}/health/")"
           if [[ "$public_health_slash_status" != "404" ]]; then
             echo "Caddy가 공개 /health/를 차단하지 않았습니다. HTTP 상태: ${public_health_slash_status}" >&2
             exit 1
@@ -169,7 +174,7 @@ jobs:
               --show-error \
               --output /dev/null \
               --write-out '%{http_code}' \
-              "http://localhost${blocked_health_path}")"
+              "${CADDY_TEST_URL}${blocked_health_path}")"
             if [[ "$blocked_health_status" != "404" ]]; then
               echo "Caddy가 공개 ${blocked_health_path}를 차단하지 않았습니다. HTTP 상태: ${blocked_health_status}" >&2
               exit 1
@@ -206,8 +211,8 @@ jobs:
           docker compose --env-file app.env.example stop mysql
           wait_for_status http://127.0.0.1:5000/health 503 30
           wait_for_status http://127.0.0.1:5000/live 200 10
-          wait_for_status http://localhost/live 200 10
-          wait_for_status http://localhost/health 404 10
+          wait_for_status "${CADDY_TEST_URL}/live" 200 10
+          wait_for_status "${CADDY_TEST_URL}/health" 404 10
 
           docker compose --env-file app.env.example start mysql
           wait_for_status http://127.0.0.1:5000/health 200 60

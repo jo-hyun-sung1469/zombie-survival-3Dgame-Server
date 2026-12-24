@@ -18,6 +18,7 @@ jobs:
       group: development-deployment-validation-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
     env:
+      COMPOSE_FILE: compose.yaml:deployment/compose.ci.yaml
       MYSQL_DATABASE: zombie_survival_ci
       MYSQL_USER: zombie_ci
       MYSQL_PASSWORD: development-ci-mysql-password
@@ -65,14 +66,14 @@ jobs:
       - name: Verify application health endpoint
         run: |
           docker compose --env-file app.env.example ps
+          caddy_endpoint="$(docker compose --env-file app.env.example port caddy 80)"
+          caddy_url="http://localhost:${caddy_endpoint##*:}"
           curl --fail --silent --show-error --retry 5 --retry-delay 2 http://127.0.0.1:5000/health
           curl --fail --silent --show-error --retry 5 --retry-delay 2 http://127.0.0.1:5000/live
-          curl --fail --silent --show-error --retry 5 --retry-delay 2 http://localhost/live
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost/health)" = "404"
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost/health/)" = "404"
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost/Health)" = "404"
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost/HEALTH/)" = "404"
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost/health%2F)" = "404"
+          curl --fail --silent --show-error --retry 5 --retry-delay 2 "${caddy_url}/live"
+          for blocked_path in /health /health/ /Health /HEALTH/ /health%2F; do
+            test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "${caddy_url}${blocked_path}")" = "404"
+          done
 
       - name: Print deployment logs on failure
         if: failure()

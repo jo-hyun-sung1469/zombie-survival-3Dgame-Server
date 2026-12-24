@@ -1,0 +1,5 @@
+services:
+  caddy:
+    ports: !override
+      - target: 80
+        host_ip: 127.0.0.1
