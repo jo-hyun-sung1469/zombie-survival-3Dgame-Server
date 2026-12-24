@@ -130,3 +130,9 @@ internal sealed class GachaClient(ApiTransport api)
     public Task<GachaPullResponse> PullAsync(Account account, CancellationToken ct) =>
         api.SendAsync<GachaPullResponse>("Gacha.Pull", HttpMethod.Post, "api/gacha/pull", null, account.Token, ct);
 }
+
+internal sealed class InventoryClient(ApiTransport api)
+{
+    public Task<PlayerSaveResponse> GetAsync(Account account, CancellationToken ct) =>
+        api.SendAsync<PlayerSaveResponse>("Inventory.Read", HttpMethod.Get, "api/player-data/me", null, account.Token, ct);
+}
