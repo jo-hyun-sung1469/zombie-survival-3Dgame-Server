@@ -164,7 +164,7 @@ jobs:
           echo "발행 소스 ${SOURCE_SHA}는 현재 main ${current_sha}보다 오래되어 배포하지 않습니다."
 
   deploy:
-    name: Deploy to production AWS EC2
+    name: Deploy to production Linux VM
     if: >-
       vars.SSH_DEPLOY_ENABLED == 'true' &&
       needs.deploy-freshness.outputs.is_current == 'true'
@@ -260,7 +260,7 @@ jobs:
             exit 1
           fi
 
-      - name: Configure verified SSH to EC2
+      - name: Configure verified SSH to production VM
         if: steps.final_freshness.outputs.is_current == 'true'
         id: ssh_config
         shell: bash
@@ -281,7 +281,7 @@ jobs:
           ssh-keygen -y -f "$key_path" >/dev/null
 
           if ! ssh-keyscan -T 10 -t ed25519 "$SSH_HOST" > "$scan_path" || [[ ! -s "$scan_path" ]]; then
-            echo "EC2 SSH 호스트 키를 가져오지 못했습니다. SSH_HOST의 공개 주소와 실행기에서 TCP 22로 접근할 수 있는 보안 그룹·방화벽 규칙을 확인하세요." >&2
+            echo "운영 VM의 SSH 호스트 키를 가져오지 못했습니다. SSH_HOST의 공개 주소와 실행기에서 TCP 22로 접근할 수 있는 방화벽 규칙을 확인하세요." >&2
             exit 1
           fi
 
@@ -307,7 +307,7 @@ jobs:
             "${SSH_USER}@${SSH_HOST}" \
             true
 
-      - name: Check EC2 environment and prepare deployment staging
+      - name: Check VM environment and prepare deployment staging
         if: steps.final_freshness.outputs.is_current == 'true'
         shell: bash
         env:
@@ -341,11 +341,11 @@ jobs:
           fi
 
           if [[ ! -f app.env || -L app.env ]]; then
-            echo "EC2 배포 디렉터리에 일반 파일 app.env가 필요합니다. CI는 운영 비밀 설정을 생성하거나 덮어쓰지 않습니다." >&2
+            echo "VM 배포 디렉터리에 일반 파일 app.env가 필요합니다. CI는 운영 비밀 설정을 생성하거나 덮어쓰지 않습니다." >&2
             exit 1
           fi
           if [[ "$(stat -c '%u' app.env)" != "$EUID" || "$(stat -c '%a' app.env)" != "600" ]]; then
-            echo "EC2 app.env는 SSH 배포 계정 소유이며 권한이 0600이어야 합니다." >&2
+            echo "VM app.env는 SSH 배포 계정 소유이며 권한이 0600이어야 합니다." >&2
             exit 1
           fi
           docker compose version >/dev/null
