@@ -5,6 +5,8 @@ using zombie_survival_3Dgame_Server.Auth.Models;
 using zombie_survival_3Dgame_Server.Data;
 using zombie_survival_3Dgame_Server.Contracts.Reward;
 using zombie_survival_3Dgame_Server.GameSession.Models;
+using NSubstitute;
+using zombie_survival_3Dgame_Server.Inventory;
 using zombie_survival_3Dgame_Server.Inventory.Models;
 using zombie_survival_3Dgame_Server.Reward;
 
@@ -187,6 +189,32 @@ public sealed class SurvivalRewardServiceTests
         // Then
         result.Status.Should().Be(RewardClaimStatus.Success);
         (await context.PlayerSaveData.SingleAsync(cancellationToken)).Gold.Should().Be(550);
+    }
+
+    [Fact]
+    public async Task ClaimAsync_SaveDataMissing_GrantsInitialDefaultsBeforeReward()
+    {
+        using var requestCancellation = new CancellationTokenSource();
+        var cancellationToken = requestCancellation.Token;
+        // Given
+        using var context = CreateContext();
+        var session = await SeedAsync(context, completed: true, cancellationToken: cancellationToken);
+        context.PlayerSaveData.Remove(await context.PlayerSaveData.SingleAsync(cancellationToken));
+        await context.SaveChangesAsync(cancellationToken);
+        var repair = Substitute.For<IPlayerDefaultDataRepairService>();
+        repair.EnsureAsync("player-1", Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            context.PlayerSaveData.Add(new PlayerSaveData { PlayerId = "player-1", Gold = 1000 });
+            await context.SaveChangesAsync(cancellationToken);
+        });
+        var service = SessionTestServices.Reward(context, repair: repair);
+
+        // When
+        var result = await service.ClaimAsync("player-1", CreateRequest(session.Id), cancellationToken);
+
+        // Then
+        result.Response!.CurrentGold.Should().Be(1550);
+        (await context.PlayerSaveData.SingleAsync(cancellationToken)).Gold.Should().Be(1550);
     }
 
     [Fact]

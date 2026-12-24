@@ -4,13 +4,14 @@ using zombie_survival_3Dgame_Server.Options;
 using zombie_survival_3Dgame_Server.GameSession.Progress;
 using zombie_survival_3Dgame_Server.Contracts.Reward;
 using zombie_survival_3Dgame_Server.Data;
+using zombie_survival_3Dgame_Server.Inventory;
 using zombie_survival_3Dgame_Server.Inventory.Models;
 
 namespace zombie_survival_3Dgame_Server.Reward;
 
 public sealed class SurvivalRewardService(GameDbContext dbContext, TimeProvider timeProvider,
     SessionProgressValidator validator, IGameSessionProgressStore progressStore, IOptions<RedisSessionOptions> options,
-    ILogger<SurvivalRewardService> logger) : ISurvivalRewardService
+    IPlayerDefaultDataRepairService defaultDataRepairService, ILogger<SurvivalRewardService> logger) : ISurvivalRewardService
 {
     public async Task<RewardClaimResult> ClaimAsync(
         string playerId, RewardRequest request, CancellationToken cancellationToken)
@@ -68,6 +69,16 @@ public sealed class SurvivalRewardService(GameDbContext dbContext, TimeProvider 
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        if (saveData is null)
+        {
+            // Grant initial gold and default loadout first; a rewarded save would otherwise skip them.
+            await defaultDataRepairService.EnsureAsync(playerId, cancellationToken);
+            saveData = await dbContext.PlayerSaveData.SingleOrDefaultAsync(x => x.PlayerId == playerId, cancellationToken);
+            currentGold = saveData?.Gold ?? 0;
+            if (currentGold > int.MaxValue - reward)
+                return new RewardClaimResult { Status = RewardClaimStatus.GoldLimitExceeded };
+        }
+
         if (saveData is null)
         {
             saveData = new PlayerSaveData { PlayerId = playerId };

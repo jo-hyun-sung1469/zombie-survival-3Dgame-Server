@@ -5,6 +5,7 @@ using zombie_survival_3Dgame_Server.Data;
 using zombie_survival_3Dgame_Server.GameSession;
 using zombie_survival_3Dgame_Server.GameSession.Models;
 using zombie_survival_3Dgame_Server.GameSession.Progress;
+using zombie_survival_3Dgame_Server.Inventory;
 using zombie_survival_3Dgame_Server.Options;
 using zombie_survival_3Dgame_Server.Reward;
 
@@ -22,14 +23,24 @@ internal static class SessionTestServices
         return store;
     }
 
-    public static SurvivalGameSessionService Session(GameDbContext db, TimeProvider clock) => new(db, clock, Store(), Settings);
+    public static SurvivalGameSessionService Session(GameDbContext db, TimeProvider clock, IGameSessionProgressStore? store = null)
+        => new(db, clock, store ?? Store(), Settings);
 
-    public static SurvivalRewardService Reward(GameDbContext db, TimeProvider? clock = null, IGameSessionProgressStore? store = null)
+    // A store whose Redis progress survives, as it does when Redis is healthy.
+    public static IGameSessionProgressStore StoreWithProgress(SessionProgress progress)
+    {
+        var store = Store();
+        store.GetProgressAsync(Arg.Any<SurvivalGameSession>(), Arg.Any<CancellationToken>()).Returns(progress);
+        return store;
+    }
+
+    public static SurvivalRewardService Reward(GameDbContext db, TimeProvider? clock = null, IGameSessionProgressStore? store = null,
+        IPlayerDefaultDataRepairService? repair = null)
     {
         clock ??= new FixedClock(new DateTimeOffset(2026, 10, 1, 0, 1, 40, TimeSpan.Zero));
         store ??= Store();
         return new(db, clock, new SessionProgressValidator(store, clock, Settings), store, Settings,
-            NullLogger<SurvivalRewardService>.Instance);
+            repair ?? Substitute.For<IPlayerDefaultDataRepairService>(), NullLogger<SurvivalRewardService>.Instance);
     }
 
     internal sealed class FixedClock(DateTimeOffset now) : TimeProvider
