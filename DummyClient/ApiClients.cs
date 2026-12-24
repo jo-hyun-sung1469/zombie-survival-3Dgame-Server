@@ -122,3 +122,11 @@ internal sealed class PlayerClient(ApiTransport api)
         api.SendAsync<UpgradePlayerStatResponse>("Player.Upgrade", HttpMethod.Post, "api/player/stats/upgrades",
             new UpgradePlayerStatRequest { StatName = "AttackPower" }, account.Token, ct);
 }
+
+internal sealed class GachaClient(ApiTransport api)
+{
+    public Task<GachaPoolResponse> GetAsync(Account account, CancellationToken ct) =>
+        api.SendAsync<GachaPoolResponse>("Gacha.Pool", HttpMethod.Get, "api/gacha/pool", null, account.Token, ct);
+    public Task<GachaPullResponse> PullAsync(Account account, CancellationToken ct) =>
+        api.SendAsync<GachaPullResponse>("Gacha.Pull", HttpMethod.Post, "api/gacha/pull", null, account.Token, ct);
+}
