@@ -27,12 +27,22 @@ protected
         name: "PlayerProfiles",
         columns: table => new
         {
-            Id = table.Column<int>(nullable: false)
+            Id = table.Column<int>(nullable: false),
+            Name = table.Column<string>(nullable: false),
+            Region = table.Column<string>(nullable: false),
+            DisplayName = table.Column<string>(nullable: false)
         },
         constraints: table =>
         {
             table.PrimaryKey("PK_PlayerProfiles", x => x.Id);
         });
+
+    migrationBuilder.CreateIndex(name: "IX_ProfileName", table: "PlayerProfiles", column: "Name", unique: true);
+    migrationBuilder.CreateIndex(
+        name: "IX_ProfileRegionDisplayName",
+        table: "PlayerProfiles",
+        columns: new[] { "Region", "DisplayName" },
+        unique: true);
 
     migrationBuilder.InsertData(
         table: "PlayerProfiles",
@@ -81,6 +91,11 @@ declare -a forbidden_cases=(
   'AddUniqueConstraint|migrationBuilder.AddUniqueConstraint(name: "UQ_Name", table: "Players", column: "Name");'
   'AddCheckConstraint|migrationBuilder.AddCheckConstraint(name: "CK_Level", table: "Players", sql: "Level > 0");'
   'UniqueIndex|migrationBuilder.CreateIndex(name: "IX_Name", table: "Players", column: "Name", unique: true);'
+  'UniqueIndexOnPreviouslyCreatedTable|migrationBuilder.CreateIndex(name: "IX_Name", table: "PlayerProfiles", column: "Name", unique: true);'
+  'UniqueIndexOnDifferentTable|migrationBuilder.CreateTable(name: "NewProfiles", columns: table => new { Id = table.Column<int>() }, constraints: table => { });
+    migrationBuilder.CreateIndex(name: "IX_Name", table: "Players", column: "Name", unique: true);'
+  'UniqueIndexOnDifferentSchema|migrationBuilder.CreateTable(name: "NewProfiles", columns: table => new { Id = table.Column<int>() }, constraints: table => { });
+    migrationBuilder.CreateIndex(name: "IX_Name", table: "NewProfiles", column: "Name", schema: "legacy", unique: true);'
 )
 
 unsafe_migration="${temporary_directory}/20260819000001_UnsafeOperation.cs"

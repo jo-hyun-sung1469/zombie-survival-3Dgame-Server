@@ -52,19 +52,36 @@ while IFS= read -r migration_file; do
       statement_line = 0
     }
 
-    function inspect_migration_builder_calls(    remaining, call) {
+    function inspect_migration_builder_calls(    remaining, call, operation, table_name, created_tables) {
       remaining = up_method
       gsub(/[[:space:]]/, "", remaining)
 
-      if (FILENAME !~ /_InitialCreate\.cs$/ \
-          && remaining ~ /migrationBuilder\.CreateIndex\([^;]*unique:true/) {
-        printf "%s: 최초 Migration 이후 UNIQUE 인덱스 추가는 구버전 쓰기와 호환성을 별도 검증해야 합니다.\n", FILENAME
-      }
-
       while (match(remaining, /migrationBuilder\.[A-Za-z_][A-Za-z0-9_]*(<[^<>]+>)?\(/)) {
         call = substr(remaining, RSTART, RLENGTH)
+        operation = substr(remaining, RSTART)
+        sub(/;.*/, "", operation)
+        remaining = substr(remaining, RSTART + RLENGTH)
 
-        if (call ~ /^migrationBuilder\.(Drop[A-Za-z0-9_]*|Rename[A-Za-z0-9_]*|AlterColumn|Sql|DeleteData|UpdateData)(<[^<>]+>)?\($/) {
+        if (call == "migrationBuilder.CreateTable(" \
+            && operation ~ /^migrationBuilder\.CreateTable\(name:"[A-Za-z0-9_]+",columns:/ \
+            && operation ~ /},constraints:table=>/ && operation !~ /,schema:/) {
+          table_name = operation
+          sub(/^migrationBuilder\.CreateTable\(name:"/, "", table_name)
+          sub(/".*/, "", table_name)
+          created_tables[table_name] = 1
+        } else if (call == "migrationBuilder.CreateIndex(" && FILENAME !~ /_InitialCreate\.cs$/ \
+            && operation ~ /unique:true/) {
+          # Recognize the generated default-schema index form only.
+          table_name = ""
+          if (operation ~ /^migrationBuilder\.CreateIndex\(name:"[A-Za-z0-9_]+",table:"[A-Za-z0-9_]+",(column:"[A-Za-z0-9_]+"|columns:new\[\]\{"[A-Za-z0-9_]+"(,"[A-Za-z0-9_]+")*\}),unique:true\)$/) {
+            table_name = operation
+            sub(/^migrationBuilder\.CreateIndex\(name:"[A-Za-z0-9_]+",table:"/, "", table_name)
+            sub(/".*/, "", table_name)
+          }
+          if (!(table_name in created_tables)) {
+            printf "%s: 기존 테이블 또는 생성 여부를 확인할 수 없는 테이블의 UNIQUE 인덱스는 구버전 쓰기와 호환성을 별도 검증해야 합니다.\n", FILENAME
+          }
+        } else if (call ~ /^migrationBuilder\.(Drop[A-Za-z0-9_]*|Rename[A-Za-z0-9_]*|AlterColumn|Sql|DeleteData|UpdateData)(<[^<>]+>)?\($/) {
           printf "%s: Up()에 축소형 또는 임의 SQL 작업이 있습니다: %s\n", FILENAME, call
         } else if (call ~ /^migrationBuilder\.AlterDatabase\($/ && FILENAME !~ /_InitialCreate\.cs$/) {
           printf "%s: AlterDatabase는 최초 Migration에서만 허용합니다: %s\n", FILENAME, call
@@ -73,8 +90,6 @@ while IFS= read -r migration_file; do
         } else if (call !~ /^migrationBuilder\.(AddColumn|CreateTable|CreateIndex|CreateSequence|EnsureSchema|InsertData|AlterDatabase)(<[^<>]+>)?\($/) {
           printf "%s: Up()에서 검증할 수 없는 MigrationBuilder 호출이 있습니다: %s\n", FILENAME, call
         }
-
-        remaining = substr(remaining, RSTART + RLENGTH)
       }
     }
 
