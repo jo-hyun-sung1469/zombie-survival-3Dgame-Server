@@ -77,4 +77,4 @@ Keep findings concrete: file, line, runtime risk, and narrow fix.
 - Build/smoke/measurement suggestions or completed checks
 ```
 
-If a proposed optimization changes API shape, persistence behavior, security posture, or startup behavior, present exactly three options and mark one as `(Recommended)` before implementing.
+If a proposed optimization changes API shape, persistence behavior, security posture, or startup behavior, follow the three-option rule in `AGENTS.md` before implementing.
