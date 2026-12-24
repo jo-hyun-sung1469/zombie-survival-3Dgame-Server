@@ -11,15 +11,14 @@ description: EF Core and MySQL persistence guide for this repository. Use when e
 - Provider: MySQL
 - Startup behavior: `Database.MigrateAsync()`
 
-## Existing Tables And Relationships
+## Tables And Relationships
 
-- `AppUser`
-  - unique index on `UserName`
-- `PlayerSaveData`
-  - unique index on `PlayerId`
-- `PlayerWeaponState`
-  - many-to-one with `PlayerSaveData`
-  - cascade delete enabled
+`GameDbContext` is the source of truth for DbSets, indexes, and relationships; read it before changing mappings.
+
+- Key ownership: `PlayerSaveData` owns `PlayerWeaponState` and `PlayerStatUpgradeState` (cascade delete); `PlayerId` is unique.
+- `SurvivalGameSession` stores reward-claim state with a unique `SessionId` (kept 3 days by `SessionRetentionService`).
+- Player-state rows use a `Version` concurrency token; mutations must go through it.
+- In-game progress lives in Redis (`GameSession/Progress/`), not in MySQL.
 
 ## Mapping Rules
 
