@@ -27,7 +27,7 @@ public sealed class GameSessionController(IGameSessionService sessionService, IS
                 result.Progress.KillZombies, result.Progress.SurvivalTimeSeconds)),
             ProgressStatus.NotFound => ApiProblemDetails.Create(404, "No active session found for this player."),
             ProgressStatus.InvalidInput => ApiProblemDetails.Create(400, "Invalid statistics or survival time differs from server time."),
-            _ => ApiProblemDetails.Create(409, "Progress is missing or inconsistent. Waves must advance by exactly one.")
+            _ => ApiProblemDetails.Create(409, "Progress is missing or inconsistent. Waves must repeat the current wave or advance by exactly one.")
         };
     }
 

@@ -96,6 +96,8 @@ public sealed class RedisGameSessionProgressStore(RedisSessionConnection connect
             var db = await connection.GetDatabaseAsync(cancellationToken);
             return await operation(db).WaitAsync(cancellationToken);
         }
-        catch (RedisException exception) { throw new RedisSessionUnavailableException(exception); }
+        // RedisTimeoutException derives from TimeoutException, not RedisException.
+        catch (Exception exception) when (exception is RedisException or RedisTimeoutException)
+        { throw new RedisSessionUnavailableException(exception); }
     }
 }
