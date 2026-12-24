@@ -45,12 +45,12 @@ public sealed class SessionProgressValidatorTests
     }
 
     [Theory]
-    [InlineData(1, 1001)]
-    [InlineData(21, 20)]
+    [InlineData(1, 3001)]
+    [InlineData(11, 20)]
     [InlineData(1, 400000000)]
     public async Task ValidateAsync_ImpossibleKillsOrWaves_DoesNotWriteRedis(int wave, int kills)
     {
-        // Given: 100 seconds allow at most 1000 kills and 20 waves.
+        // Given: 100 seconds allow at most 3000 kills and 10 waves.
         using var cancellation = new CancellationTokenSource();
         var store = SessionTestServices.Store();
         // When
