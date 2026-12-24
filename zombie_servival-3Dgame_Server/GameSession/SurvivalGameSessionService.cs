@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using zombie_survival_3Dgame_Server.Common;
 using zombie_survival_3Dgame_Server.Options;
 using zombie_survival_3Dgame_Server.GameSession.Progress;
 using zombie_survival_3Dgame_Server.Contracts.GameSession;
@@ -33,10 +34,13 @@ public sealed class SurvivalGameSessionService(GameDbContext dbContext, TimeProv
             .SingleOrDefaultAsync(x => x.ActivePlayerId == playerId, cancellationToken);
         if (active is not null)
         {
-            if (!IsExpired(active))
-                return ToResponse(active, await progressStore.GetProgressAsync(active, cancellationToken));
+            if (!IsExpired(active)
+                && await progressStore.GetProgressAsync(active, cancellationToken) is { } activeProgress)
+                return ToResponse(active, activeProgress);
+            // Expired, or Redis lost its progress: the session can never be verified, so replace it.
             dbContext.SurvivalGameSessions.Remove(active);
             await dbContext.SaveChangesAsync(cancellationToken);
+            await progressStore.RemoveAsync(playerId, active.Id, cancellationToken);
         }
 
         var previous = await dbContext.SurvivalGameSessions.AsNoTracking()
@@ -47,7 +51,40 @@ public sealed class SurvivalGameSessionService(GameDbContext dbContext, TimeProv
         var session = SurvivalGameSession.Start(playerId, timeProvider.GetUtcNow().UtcDateTime);
         await progressStore.InitializeAsync(session, cancellationToken);
         dbContext.SurvivalGameSessions.Add(session);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            dbContext.Entry(session).State = EntityState.Detached;
+            await progressStore.RemoveAsync(playerId, session.Id, CancellationToken.None);
+            if (!PersistenceErrors.IsDuplicateKey(exception)) throw;
+            // A concurrent start won the ActivePlayerId unique index; return that session instead.
+            var winner = await dbContext.SurvivalGameSessions.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.ActivePlayerId == playerId, cancellationToken);
+            if (winner is null) throw;
+            return ToResponse(winner, await progressStore.GetProgressAsync(winner, cancellationToken));
+        }
+
+        return ToResponse(session);
+    }
+
+    public async Task<GameSessionResponse?> AbandonAsync(
+        string playerId, string sessionId, CancellationToken cancellationToken)
+    {
+        var session = await dbContext.SurvivalGameSessions
+            .SingleOrDefaultAsync(x => x.Id == sessionId && x.PlayerId == playerId, cancellationToken);
+        if (session is null || IsExpired(session)) return null;
+        if (session.CompletedAtUtc.HasValue) return ToResponse(session);
+
+        // Close with the last verified checkpoint; the result stays claimable through the reward API.
+        var checkpoint = await progressStore.GetProgressAsync(session, cancellationToken);
+        session.CompleteWithReportedStats(timeProvider.GetUtcNow().UtcDateTime,
+            checkpoint?.SurvivalTimeSeconds ?? 0, checkpoint?.ClearWave ?? 0, checkpoint?.KillZombies ?? 0);
         await dbContext.SaveChangesAsync(cancellationToken);
+        try { await progressStore.FinalizeTtlAsync(session, cancellationToken); }
+        catch (RedisSessionUnavailableException) { }
         return ToResponse(session);
     }
 

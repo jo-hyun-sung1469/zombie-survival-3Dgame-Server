@@ -4,6 +4,8 @@ using zombie_survival_3Dgame_Server.Auth.Models;
 using zombie_survival_3Dgame_Server.Data;
 using zombie_survival_3Dgame_Server.GameSession;
 using zombie_survival_3Dgame_Server.GameSession.Models;
+using zombie_survival_3Dgame_Server.GameSession.Progress;
+using NSubstitute;
 using zombie_survival_3Dgame_Server.Reward;
 using zombie_survival_3Dgame_Server.Contracts.Reward;
 
@@ -42,7 +44,8 @@ public sealed class SurvivalGameSessionServiceTests
         context.Users.Add(new AppUser { Id = "player-1" });
         await context.SaveChangesAsync(cancellationToken);
         var clock = new ManualTimeProvider();
-        var service = SessionTestServices.Session(context, clock);
+        var store = SessionTestServices.StoreWithProgress(new SessionProgress(0, 0, 0, clock.GetUtcNow().UtcDateTime));
+        var service = SessionTestServices.Session(context, clock, store);
         var first = await service.StartAsync("player-1", cancellationToken);
 
         // When
@@ -51,6 +54,75 @@ public sealed class SurvivalGameSessionServiceTests
         // Then
         second!.SessionId.Should().Be(first!.SessionId);
         (await context.SurvivalGameSessions.CountAsync(cancellationToken)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task StartAsync_ActiveSessionLostRedisProgress_ReplacesSession()
+    {
+        // Given
+        using var requestCancellation = new CancellationTokenSource();
+        var cancellationToken = requestCancellation.Token;
+        using var context = CreateContext();
+        context.Users.Add(new AppUser { Id = "player-1" });
+        await context.SaveChangesAsync(cancellationToken);
+        var store = SessionTestServices.Store();
+        var service = SessionTestServices.Session(context, new ManualTimeProvider(), store);
+        var first = await service.StartAsync("player-1", cancellationToken);
+
+        // When
+        var second = await service.StartAsync("player-1", cancellationToken);
+
+        // Then
+        second!.SessionId.Should().NotBe(first!.SessionId);
+        (await context.SurvivalGameSessions.SingleAsync(cancellationToken)).Id.Should().Be(second.SessionId);
+        await store.Received(1).RemoveAsync("player-1", first.SessionId, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AbandonAsync_ActiveSession_CompletesWithLastCheckpointAndAllowsNewStart()
+    {
+        // Given
+        using var requestCancellation = new CancellationTokenSource();
+        var cancellationToken = requestCancellation.Token;
+        using var context = CreateContext();
+        context.Users.Add(new AppUser { Id = "player-1" });
+        await context.SaveChangesAsync(cancellationToken);
+        var clock = new ManualTimeProvider();
+        var store = SessionTestServices.StoreWithProgress(new SessionProgress(60, 3, 40, clock.GetUtcNow().UtcDateTime));
+        var service = SessionTestServices.Session(context, clock, store);
+        var started = await service.StartAsync("player-1", cancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(90));
+
+        // When
+        var abandoned = await service.AbandonAsync("player-1", started!.SessionId, cancellationToken);
+        var next = await service.StartAsync("player-1", cancellationToken);
+
+        // Then
+        abandoned!.CompletedAtUtc.Should().NotBeNull();
+        abandoned.ClearWave.Should().Be(3);
+        abandoned.KillZombies.Should().Be(40);
+        abandoned.SurvivalTimeSeconds.Should().Be(60);
+        next!.SessionId.Should().NotBe(started.SessionId);
+    }
+
+    [Fact]
+    public async Task AbandonAsync_OtherPlayer_ReturnsNull()
+    {
+        // Given
+        using var requestCancellation = new CancellationTokenSource();
+        var cancellationToken = requestCancellation.Token;
+        using var context = CreateContext();
+        var clock = new ManualTimeProvider();
+        var session = SurvivalGameSession.Start("player-1", clock.GetUtcNow().UtcDateTime);
+        context.SurvivalGameSessions.Add(session);
+        await context.SaveChangesAsync(cancellationToken);
+
+        // When
+        var result = await SessionTestServices.Session(context, clock).AbandonAsync("player-2", session.Id, cancellationToken);
+
+        // Then
+        result.Should().BeNull();
+        session.CompletedAtUtc.Should().BeNull();
     }
 
     [Fact]

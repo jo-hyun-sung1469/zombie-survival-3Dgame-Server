@@ -50,6 +50,19 @@ public sealed class GameSessionController(IGameSessionService sessionService, IS
         return Ok(response);
     }
 
+    [HttpPost("{sessionId}/abandon")]
+    [EnableRateLimiting(RateLimitPolicyNames.PlayerMutation)]
+    public async Task<ActionResult<GameSessionResponse>> AbandonAsync(string sessionId, CancellationToken cancellationToken)
+    {
+        var playerId = User.FindFirst("userId")?.Value;
+        if (string.IsNullOrWhiteSpace(playerId))
+            return ApiProblemDetails.Create(StatusCodes.Status401Unauthorized, "Token does not contain a valid user id.");
+        var response = await sessionService.AbandonAsync(playerId, sessionId, cancellationToken);
+        return response is null
+            ? ApiProblemDetails.Create(StatusCodes.Status404NotFound, "No session found for this player.")
+            : Ok(response);
+    }
+
     [HttpGet("{sessionId}")]
     public async Task<ActionResult<GameSessionResponse>> GetAsync(string sessionId, CancellationToken cancellationToken)
     {
