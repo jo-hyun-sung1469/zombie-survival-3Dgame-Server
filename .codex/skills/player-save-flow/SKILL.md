@@ -5,9 +5,10 @@ description: Player save-data behavior for this project. Use when changing playe
 
 # Player Save Flow
 
-## Current Endpoint
+## Current Endpoints
 
-- `GET /api/player-data/me`
+- `GET /api/player-data/me` (`InventoryController`, read-only save snapshot)
+- Mutations go through server-owned flows only: `api/rewards/survival`, `api/gacha/pull`, `api/weapon-upgrades/{weaponName}`, `api/player/stats/upgrades`.
 
 The endpoint requires authorization and identifies the player from the JWT `userId` claim.
 
