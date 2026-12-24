@@ -26,13 +26,35 @@ dotnet run --project DummyClient/DummyClient.csproj -c Release -- --clients 10 -
 
 | 옵션 | 기본값 | 용도 |
 |---|---|---|
-| `--clients` | 10000 | 고유 계정 수. 최대 10000 |
-| `--concurrency` | clients | 정상 흐름 동시 실행 상한 |
+| `--scenario` | `load` | 기존 4개 도메인 부하 또는 `rewards` 보상 기능 검증 |
+| `--clients` | load: 10000 / rewards: 10 | 고유 정상 흐름 계정 수. load 최대 10000, rewards 2~100 |
+| `--concurrency` | load: clients / rewards: min(4, clients) | 정상 흐름 동시 실행 상한. 보상 동시 청구 프로브는 별도 4건 |
 | `--prepare-concurrency` | min(32, clients) | 회원가입·초기 로그인 동시 실행 상한 |
 | `--timeout` | 120 | HTTP 요청별 제한 시간(초) |
 | `--mysql` | `C:\Program Files\MySQL\MySQL Server 8.0\bin\mysqld.exe` | 격리 MySQL 실행 파일 |
 | `--redis` | 추출된 WSL Ubuntu Redis 우선, 없으면 `C:\Program Files\Redis\redis-server.exe` | 격리 Redis 실행 파일 |
-| `--output` | `DummyClientResult.md` | 저장소 루트 기준 결과 Markdown 경로 |
+| `--output` | load: `DummyClientResult.md` / rewards: `RewardClientResult.md` | 저장소 루트 기준 결과 Markdown 경로 |
+
+## 보상 기능 검증
+
+```powershell
+dotnet run --project DummyClient/DummyClient.csproj -c Release -- --scenario rewards --clients 10 --concurrency 4
+```
+
+실제 MySQL·Redis·HTTP를 사용하는 소규모 기능 검증입니다. 정상 흐름 계정 외에 경계·장애 조건마다 별도 계정을 추가하며, 기존 부하 결과를 보존하고 `RewardClientResult.md`에 검증 결과·상태 코드·DB 저장값을 기록합니다.
+
+- 세션 시작 재시도 → 웨이브 1·2 기록 → 보상 지급 → 변경된 중복 청구 → 최초·재청구 수령 시각 일치 → 재로그인 후 인벤토리 골드·SQL 최종 결과·Redis 종료 TTL 확인.
+- 비인증·없는 세션·다른 계정·조작 시간·음수 입력·건너뛴 웨이브·처치 감소 거절.
+- 실제 Redis 키 유실 뒤 지급 거절과 시작 재시도의 복원 금지.
+- 한 세션에 4건을 동시에 청구하고 최초 지급이 1건인지, 최종 골드가 정확히 한 번 증가했는지 확인. HTTP 200 또는 409만 허용합니다.
+- 전용 SQL 계정의 골드 한도를 배치해 409로 결과를 확정하고, 해당 Redis 키 삭제 후 변경된 DTO를 보내도 SQL 결과로 지급하는지 확인.
+- 전용 세션의 SQL 시작 시각을 과거로 배치해 만료 거절과 새 세션 시작을 확인.
+- 전용 검증 계정의 저장 데이터만 제거한 뒤 보상 지급이 새 저장 행을 생성하는지 확인. 이 케이스는 기존 골드가 없는 상태에서 시작합니다.
+- 마지막에 이번 실행이 띄운 Redis 프로세스만 종료해 미완료 세션 503, SQL 확정 세션 지급, 이미 지급한 세션의 중복 지급 방지를 검사합니다.
+
+기능 검증에서는 Cloud 전송을 끕니다. 초기 골드는 10,000, Redis 종료 TTL은 30초, 보관은 3일, 시간 허용 차이는 5초로 테스트 프로세스에만 설정합니다. 기존 Auth 제한 해제·테스트 메일함을 재사용하고 PlayerMutation 제한은 유지합니다. 종료 시 예상 `/health`는 503, `/live`는 200이며 장애 주입 결과와 자원 정리는 분리해 기록합니다.
+
+Redis 키 삭제는 실제 만료 대기와 구분하며, TTL 자체는 Redis에서 조회합니다. Redis 재시작·재연결 복구와 Unity 실제 전투·결과 UI 검증은 포함하지 않습니다. 이 모드는 성능 비교나 10,000명 보상 부하 검증 결과가 아닙니다.
 
 ## 실행 흐름
 
