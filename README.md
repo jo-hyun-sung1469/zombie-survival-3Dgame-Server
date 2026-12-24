@@ -1,8 +1,8 @@
 # zombie-survival-3Dgame-Server
 3D 게임 서버입니다, 추가로 소켓도 만들 생각입니다
 
-로컬 Docker 실행과 AWS EC2 직접 SSH 배포·운영 방법은 [deployment/README.md](deployment/README.md)를 참고하세요.
-로컬 Docker 실행과 Linux SSH 배포 방법은 [deployment/README.md](deployment/README.md)를 참고하세요.
+Google Cloud 가입부터 Compute Engine VM에 기존 Docker 구성을 옮기는 순서는 [Google Cloud 이전 안내](deployment/google-cloud.md)를 참고하세요.
+로컬 Docker 실행과 Linux VM의 SSH 배포·운영 방법은 [deployment/README.md](deployment/README.md)를 참고하세요.
 
 ## 게임 종료 보상 요청
 

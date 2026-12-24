@@ -4,7 +4,9 @@ Grafana Cloud 연결·수집 범위·대시보드·검증 절차는 [관측 구�
 
 ## 현재 운영 전략
 
-운영 서버는 AWS EC2의 Ubuntu이며, 현재 배포 계정은 `ubuntu`, 배포 경로는 `/home/ubuntu/zombie-survival-server`입니다. 앱·MySQL·Caddy를 Docker Compose로 운영하고 Main CD가 EC2에 직접 SSH로 접속해 배포합니다. Tailscale은 사용하지 않습니다. Windows PC의 Docker Desktop은 로컬 검증용이며 S3 백업은 기본적으로 비활성화되어 있습니다.
+2026-11-16 이전 방향은 **Google Cloud Compute Engine의 Ubuntu VM에서 기존 Docker Compose를 유지**하는 것입니다. 현재 Google Cloud 계정·프로젝트·VM은 생성 전입니다. 가입부터의 순서는 [Google Cloud 이전 안내](google-cloud.md)를 참고하세요. Main CD는 일반 Linux VM에 SSH로 배포하므로 대상 주소·사용자·키·호스트 지문을 새 VM에 맞추면 사용할 수 있습니다.
+
+이하 EC2 주소와 `/home/ubuntu/` 경로는 기존 운영 환경의 예시입니다. 새 VM에서는 실제 SSH 사용자와 그 사용자의 `~/zombie-survival-server`를 사용하세요. 기존에는 AWS EC2의 Ubuntu에서 앱·MySQL·Redis·Caddy를 Docker Compose로 운영했습니다. Tailscale은 사용하지 않습니다. Windows PC의 Docker Desktop은 로컬 검증용이며 S3 백업은 기본적으로 비활성화되어 있습니다.
 
 2026-10-05 운영 확인: 사용자가 공개 HTTPS `/live`, 앱 컨테이너의 DB healthcheck, Gmail 앱 비밀번호 교체 후 회원가입 인증 메일 전송 성공을 확인했습니다. 이 기록은 당시의 수동 검증 결과이며 이후 CD의 실행 결과와는 별개입니다.
 
