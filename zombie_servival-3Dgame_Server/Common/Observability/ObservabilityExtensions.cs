@@ -27,6 +27,14 @@ public static class ObservabilityExtensions
             .AddAttributes([new KeyValuePair<string, object>("deployment.environment", builder.Environment.EnvironmentName)]);
 
         builder.Services.AddOpenTelemetry()
+            .WithTracing(tracing => tracing
+                .SetResourceBuilder(resource)
+                .SetSampler(new TraceIdRatioBasedSampler(settings.TraceSampleRatio))
+                .AddAspNetCoreInstrumentation(options =>
+                    options.Filter = context => !IsHealthProbe(context.Request.Path))
+                .AddSource("MySqlConnector")
+                .AddProcessor(new TelemetryTracePrivacyProcessor())
+                .AddOtlpExporter("GrafanaTraces", options => ConfigureExporter(options, settings, "traces")))
             .WithMetrics(metrics => metrics
                 .SetResourceBuilder(resource)
                 .AddAspNetCoreInstrumentation()
@@ -49,6 +57,10 @@ public static class ObservabilityExtensions
 
         return builder;
     }
+
+    private static bool IsHealthProbe(PathString path) =>
+        path.Equals("/health", StringComparison.OrdinalIgnoreCase)
+        || path.Equals("/live", StringComparison.OrdinalIgnoreCase);
 
     private static void ConfigureExporter(OtlpExporterOptions options, ObservabilityOptions settings, string signal)
     {
