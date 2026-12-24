@@ -49,6 +49,11 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ASPNETCORE_HTTP_PORTS: 8080
+      Observability__Enabled: ${OBSERVABILITY_ENABLED:-false}
+      Observability__Endpoint: ${GRAFANA_CLOUD_OTLP_ENDPOINT:-}
+      Observability__InstanceId: ${GRAFANA_CLOUD_INSTANCE_ID:-}
+      Observability__Credential: ${GRAFANA_CLOUD_INGEST_TOKEN:-}
+      Observability__TraceSampleRatio: ${OBSERVABILITY_TRACE_SAMPLE_RATIO:-0.1}
       Database__Host: mysql
       Database__Port: 3306
       Database__Name: ${MYSQL_DATABASE}
