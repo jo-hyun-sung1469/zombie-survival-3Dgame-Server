@@ -136,3 +136,47 @@ internal sealed class InventoryClient(ApiTransport api)
     public Task<PlayerSaveResponse> GetAsync(Account account, CancellationToken ct) =>
         api.SendAsync<PlayerSaveResponse>("Inventory.Read", HttpMethod.Get, "api/player-data/me", null, account.Token, ct);
 }
+
+internal sealed class ClientScenario(ApiTransport api, TestMailbox mailbox)
+{
+    public AuthClient Auth { get; } = new(api, mailbox);
+    private readonly PlayerClient player = new(api);
+    private readonly GachaClient gacha = new(api);
+    private readonly InventoryClient inventory = new(api);
+
+    public async Task ExecuteAsync(Account account, CancellationToken ct)
+    {
+        await Auth.MeAsync(account, ct);
+        var beforeStats = await player.GetAsync(account, ct);
+        var beforeInventory = await inventory.GetAsync(account, ct);
+        var beforePool = await gacha.GetAsync(account, ct);
+        AuthClient.Check(beforeStats.PlayerId == account.UserId && beforeInventory.PlayerId == account.UserId,
+            "Player/Inventory 사용자 격리");
+        AuthClient.Check(beforeInventory.Gold == beforePool.CurrentGold && beforeInventory.Gold == 10_000,
+            "초기 골드 일관성");
+
+        var upgrade = await player.UpgradeAsync(account, ct);
+        var pull = await gacha.PullAsync(account, ct);
+        var afterStats = await player.GetAsync(account, ct);
+        var afterPool = await gacha.GetAsync(account, ct);
+        var afterInventory = await inventory.GetAsync(account, ct);
+        var beforeLevel = beforeStats.StatUpgrades.Single(x => x.StatName == "AttackPower").Level;
+        var afterLevel = afterStats.StatUpgrades.Single(x => x.StatName == "AttackPower").Level;
+        AuthClient.Check(upgrade.CurrentLevel == beforeLevel + 1 && afterLevel == upgrade.CurrentLevel
+                         && afterStats.AttackPower == upgrade.Stats.AttackPower
+                         && afterStats.AttackPower == beforeStats.AttackPower + 5,
+            "강화 레벨·공격력 영속성");
+        AuthClient.Check(upgrade.UpgradeCost == 150 && beforePool.PullCost == 100
+                         && upgrade.CurrentGold == beforeInventory.Gold - upgrade.UpgradeCost
+                         && afterInventory.Gold == upgrade.CurrentGold - beforePool.PullCost
+                         && afterInventory.Gold == pull.CurrentGold && afterPool.CurrentGold == afterInventory.Gold,
+            "강화·가챠 골드 차감 일관성");
+        AuthClient.Check(afterInventory.WeaponStates.TryGetValue(pull.RewardName, out var owned) && owned
+                         && afterPool.RemainingRewardCount == beforePool.RemainingRewardCount - 1
+                         && pull.RemainingRewardCount == afterPool.RemainingRewardCount,
+            "가챠 보상 소유·남은 보상 개수 영속성");
+
+        var login = await Auth.LoginAsync(account.UserName, account.Credential, ct);
+        AuthClient.Check(login.UserName == account.UserName, "부하 중 재로그인");
+    }
+}
