@@ -13,14 +13,23 @@ public sealed class SessionProgressValidator(
     {
         if (final && await store.GetFinalAsync(session, cancellationToken) is { } frozen)
             return new(ProgressStatus.Success, frozen);
+        var settings = options.Value;
         var now = clock.GetUtcNow().UtcDateTime;
         var elapsed = (now - session.StartedAtUtc).TotalSeconds;
         if (!float.IsFinite(reportedTime) || reportedTime < 0 || wave < 0 || kills < 0 || elapsed < 0
-            || Math.Abs(elapsed - reportedTime) > options.Value.TimeToleranceSeconds)
+            || reportedTime > elapsed + settings.TimeToleranceSeconds)
             return new(ProgressStatus.InvalidInput);
-        try { _ = RewardCalculator.Calculate((float)elapsed, wave, kills); }
+        // Live wave reports must track the server clock. A final claim may be retried later with the
+        // same DTO, so it only has to stay within server time.
+        if (!final && elapsed - reportedTime > settings.TimeToleranceSeconds)
+            return new(ProgressStatus.InvalidInput);
+        var survivalTime = (float)Math.Min(reportedTime, elapsed);
+        if (kills > Math.Ceiling(survivalTime * settings.MaxKillsPerSecond)
+            || (settings.MinSecondsPerWave > 0 && wave > Math.Floor(survivalTime / settings.MinSecondsPerWave)))
+            return new(ProgressStatus.InvalidInput);
+        try { _ = RewardCalculator.Calculate(survivalTime, wave, kills); }
         catch (OverflowException) { return new(ProgressStatus.InvalidInput); }
         catch (ArgumentOutOfRangeException) { return new(ProgressStatus.InvalidInput); }
-        return await store.UpdateAsync(session, new SessionProgress((float)elapsed, wave, kills, now), final, cancellationToken);
+        return await store.UpdateAsync(session, new SessionProgress(survivalTime, wave, kills, now), final, cancellationToken);
     }
 }

@@ -50,7 +50,8 @@ public sealed class SurvivalRewardService(GameDbContext dbContext, TimeProvider 
         int reward;
         try
         {
-            reward = RewardCalculator.Calculate(session.SurvivalTimeSeconds, session.ClearWave, session.KillZombies);
+            reward = Math.Min(RewardConstants.MaxRewardPerSession,
+                RewardCalculator.Calculate(session.SurvivalTimeSeconds, session.ClearWave, session.KillZombies));
         }
         catch (ArgumentOutOfRangeException)
         {

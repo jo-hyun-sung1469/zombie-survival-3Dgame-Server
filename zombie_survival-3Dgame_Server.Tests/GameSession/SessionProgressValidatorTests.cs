@@ -30,7 +30,7 @@ public sealed class SessionProgressValidatorTests
     }
 
     [Fact]
-    public async Task ValidateAsync_NetworkDelay_StoresServerElapsedTime()
+    public async Task ValidateAsync_NetworkDelay_StoresReportedTimeBoundedByServer()
     {
         // Given
         using var cancellation = new CancellationTokenSource();
@@ -40,8 +40,37 @@ public sealed class SessionProgressValidatorTests
         // When
         var result = await validator.ValidateAsync(session, 97, 1, 20, false, cancellation.Token);
         // Then
-        result.Progress!.SurvivalTimeSeconds.Should().Be(100);
-        await store.Received(1).UpdateAsync(session, Arg.Is<SessionProgress>(x => x != null && x.SurvivalTimeSeconds == 100), false, cancellation.Token);
+        result.Progress!.SurvivalTimeSeconds.Should().Be(97);
+        await store.Received(1).UpdateAsync(session, Arg.Is<SessionProgress>(x => x != null && x.SurvivalTimeSeconds == 97), false, cancellation.Token);
+    }
+
+    [Theory]
+    [InlineData(1, 1001)]
+    [InlineData(21, 20)]
+    [InlineData(1, 400000000)]
+    public async Task ValidateAsync_ImpossibleKillsOrWaves_DoesNotWriteRedis(int wave, int kills)
+    {
+        // Given: 100 seconds allow at most 1000 kills and 20 waves.
+        using var cancellation = new CancellationTokenSource();
+        var store = SessionTestServices.Store();
+        // When
+        var result = await Create(store).ValidateAsync(SurvivalGameSession.Start("player", Start), 100, wave, kills, true, cancellation.Token);
+        // Then
+        result.Status.Should().Be(ProgressStatus.InvalidInput);
+        await store.DidNotReceive().UpdateAsync(Arg.Any<SurvivalGameSession>(), Arg.Any<SessionProgress>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ValidateAsync_FinalRetryAfterOutage_AcceptsSameDtoWithReportedTime()
+    {
+        // Given: the claim is retried 60 seconds after the reported 40-second game ended.
+        using var cancellation = new CancellationTokenSource();
+        var store = SessionTestServices.Store();
+        // When
+        var result = await Create(store).ValidateAsync(SurvivalGameSession.Start("player", Start), 40, 2, 30, true, cancellation.Token);
+        // Then
+        result.Status.Should().Be(ProgressStatus.Success);
+        result.Progress!.SurvivalTimeSeconds.Should().Be(40);
     }
 
     [Theory]
