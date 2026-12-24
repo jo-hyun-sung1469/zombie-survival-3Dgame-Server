@@ -1,11 +1,41 @@
 # 변경사항 요약
 
+## 2026-12-24 - 기능별 커밋 정리
+
+- 목적과 변경 영역은 더미 클라이언트 기본 구성·기능·결과, Grafana 신호별 수집, Codex 스킬·훅, 배포 역할별 변경을 각각 이력으로 남기는 것입니다.
+- 검증 범위는 커밋별 파일 확인과 Codex 커밋의 이슈 #9 표기입니다. 실행과 운영 환경 검증 기록은 아래 각 항목에 남겼습니다.
+- 로컬 Grafana 자격증명이 있는 실행 프로필과 관련 없는 서버 주석·공백 변경은 작업 트리에 유지했습니다. 부하 보고서는 문자가 유실된 WSL 부록을 제외한 표와 재실행 정보를 기록했습니다.
+- 추가로 필요한 사용자 결정은 없습니다.
+
 ## 2026-12-03 - AI 하네스 정리 (실제 코드와 다른 내용 수정·제거)
 
 - 목적: 하네스(AGENTS.md, .codex)가 실제 소스와 어긋나거나 중복된 부분을 정리했습니다. 파일은 가능한 한 유지하고 내용만 바로잡았습니다.
 - 변경 영역: AGENTS.md(도메인 상태·구조·명령·csproj 경로·스킬/에이전트 목록), .codex/codex.md와 .codex/Codex/*(실제 엔드포인트·DbSet·net10.0 반영, AGENTS.md 중복 가드레일 제거), 스킬(aspnet-api-arch 재작성, jwt-auth-flow, efcore-mysql-persistence, player-save-flow, dotnet-server-verify, test-guide, security-checklist, code-review, performance-review, commit scope-guide, csharp-game-arch의 중복 문단 제거), 에이전트(git-manager, inform-finder), hooks(도메인 목록에 GameSession·Reward 추가, 프롬프트 키워드에 단어 경계 적용, 존재하지 않는 업서트 안내 수정). 루트의 layer-patterns.md와 scope-guide.md는 존재하지 않는 클래스와 범위를 다루는 전혀 다른 내용이라 삭제했습니다.
 - 검증: 훅 5개 셀프 테스트 실행, 문서 내 경로·명령을 실제 파일과 대조. C# 코드는 변경하지 않아 빌드·테스트는 수행하지 않았습니다.
 - 남은 사용자 결정: .codex/hooks.json은 Codex 전용이라 Claude Code에서는 실행되지 않습니다(.claude/settings.json 연결 여부). CHANGE_SUMMARY.md가 길어(약 60KB) 오래된 항목 보관 방식, project_changes.md의 이미 구현된 Redis 요구사항 정리 여부. 커밋·push는 수행하지 않았습니다.
+
+## 2026-11-16 - Google Cloud VM 이전 준비
+
+- 목적: AWS를 사용할 수 없다는 사용자 요청에 따라 Compute Engine Ubuntu VM에서 기존 Compose를 유지하는 방향으로 준비했습니다. 사용자는 아직 Google Cloud 가입 전입니다.
+- 변경 영역: 가입·프로젝트·VM·SSH·환경 파일·데이터 이전·DNS·기존 CI 연결을 설명하는 Google Cloud 안내, 루트·배포·PC 실행기 문서의 진입점, Main CD의 Linux VM 명칭과 오류 안내. SSH 배포 로직과 기존 Compose는 유지합니다.
+- 검증: Google Cloud와 Docker 공식 문서 확인, Main CD YAML 파싱 및 15개 셸 블록의 bash 구문 검사, 문서 로컬 링크 10개와 diff 공백 검사 통과. 문구·문서 변경으로 C# 빌드·단위 테스트는 반복하지 않았습니다. 실제 Google Cloud 배포는 계정·VM 생성 전이므로 미검증입니다.
+- 남은 작업: 사용자 본인의 가입·결제 계정 설정, 프로젝트·VM 정보 확정, 기존 DB 보존 필요 및 원본/백업 확보 여부 확인, 실제 서버 설정·데이터 이전·새 이미지 배포. 클라우드 리소스 생성·과금·GitHub Secret 변경·AWS 접속·커밋·push는 수행하지 않았습니다. change_planning.md는 이번 요청에서 수정하지 않았습니다.
+
+## 2026-10-14 - EC2 Redis 구성 및 앱 환경변수 적용
+
+- 목적: 사용자가 요청한 EC2 Redis 구성과 앱 환경변수 설정을 적용했습니다.
+- 확인: SSH 재접속 성공. 운영에는 앱·MySQL·Caddy만 있으며 Redis 서비스·스크립트·앱 환경변수·Redis 라이브러리가 없습니다. app.env의 Redis 비밀번호와 Discord URL은 형식이 정상입니다. 앱 내부 /health는 HTTP 200입니다.
+- 준비: 기존 운영 Compose가 Redis 추가 전 저장소 버전과 동일함을 SHA256으로 확인했습니다. Compose·Redis/Sentinel 시작 스크립트를 검증해 EC2의 `.redis-configuration-stage-20261014-1791942498905`에 업로드했습니다. 기존 Compose와 앱 이미지 ID는 `.redis-configuration-backup-20261014-1791942498905`에 보관했습니다. 두 디렉터리는 운영 배포 루트 아래에 있습니다.
+- 적용: 운영 Compose와 Redis/Sentinel 시작 스크립트를 배치하고 Primary·Replica·Sentinel 3개를 기동했습니다. 기존 앱 이미지로 컨테이너를 재생성해 Sentinel 주소·서비스명·Redis 및 Sentinel 비밀번호·Discord URL을 전달했습니다. app.env는 기존 값을 유지하고 파일 권한을 0600으로 설정했습니다. SSH의 간헐적 시간 초과는 대기 후 재시도로 복구됐습니다.
+- 검증: 로컬 Compose 정적 검사 통과. 환경변수 일치, Redis 5개 서비스 health·인증 PING·무인증 거부·외부 포트 미공개, Sentinel 3개 quorum, Replica 연결 및 실제 임시 키 복제·TTL, 앱 컨테이너에서 Redis와 Sentinel 3개로 인증 접속 등 36개 검증이 모두 통과했습니다. 임시 키는 삭제했습니다. 앱 내부 /health와 공개 /live 모두 HTTP 200입니다. 비밀값은 출력하지 않았습니다. 이번 작업은 구성 적용으로 C# 빌드·단위 테스트·장애 전환 시험은 반복하지 않았습니다.
+- 남은 작업: 구성과 환경변수 설정은 완료했습니다. 현재 앱 이미지는 Redis 라이브러리를 포함하지 않으므로 실제 게임 세션 Redis 연동과 자동 Discord 장애 알림에는 새 서버 이미지 배포가 추가로 필요합니다. 새 앱 코드·DB 마이그레이션·커밋·push는 이번 작업에서 수행하지 않았습니다.
+
+## 2026-10-10 - Discord 장애 알림 및 비밀번호 설정 안내
+
+- 목적: 사용자 요청에 따라 Redis 장애 알림을 Discord 웹훅으로 전송하고 OpenSSL 비밀번호 최초 설정 절차를 설명합니다.
+- 변경 영역: RedisSessionMonitor의 Discord content·멘션 비활성화 payload, app.env.example 설명, 배포 가이드의 Discord 웹훅 생성 및 OpenSSL 설정 명령.
+- 검증: Discord·OpenSSL 공식 문서 확인, Release 빌드 경고·오류 0개, diff 공백 검사 통과. 실제 Discord 전송은 수신 URL이 없어 수행하지 않았습니다. 서버 실행·단위 테스트는 이번 변경에서 수행하지 않았습니다.
+- 남은 사용자 결정: 없음. 운영 app.env의 비밀번호·웹훅 입력과 변경된 이미지 배포가 필요합니다. 비밀값 변경·커밋·push·배포는 수행하지 않습니다.
 
 ## 2026-10-09 - Redis 변경사항 논리 단위 커밋
 
@@ -479,3 +509,46 @@
 - 반영 내용: 사용자가 지정한 PEM 원본으로 운영 도메인의 ubuntu 계정 SSH 로그인을 검증했습니다. 검증한 사용자명과 개인 키를 production Secret에 반영하고 실패한 Main CD를 재실행했습니다. 키 내용은 출력하지 않았으며 임시 복사본은 삭제했습니다.
 - 검증: 로컬 SSH 로그인, Main CD SSH 인증·EC2 환경 검사·후보 업로드·배포 준비·외부 HTTPS 검증·배포 확정 단계가 모두 통과했습니다.
 - 남은 사용자 결정: 없음. Secret은 두 값을 함께 검증된 조합으로 교체했으므로 기존 사용자명과 키 중 어느 하나가 단독 원인이었는지는 구분하지 않았습니다. PC 실행기가 실행 중인 동안 CD가 동작합니다.
+
+## 2026-12-10 - 4개 도메인 더미 클라이언트 10,000개 실행
+
+- 목적: Auth·Player·Gacha·Inventory의 실제 HTTP 부하, 저장 안정성, 오류를 측정하고 `DummyClientResult.md`에 기록합니다.
+- 변경 영역: 기존 미완성 `DummyClient/` 콘솔 프로젝트의 클라이언트·시나리오·계측·보고서, 격리 MySQL·Redis·Kestrel 호스트, Redis 준비 스크립트, 실행 README, 결과 파일과 이 변경 요약.
+- 반영 내용: 테스트 호스트에서만 Auth 요청 제한을 해제하고 SMTP를 인메모리 메일함으로 대체합니다. 전용 MySQL과 WSL Redis 7을 사용하며 인증·비밀번호 해시·도메인 서비스는 기존 서버 구현을 실행합니다. 테스트 초기 골드와 JWT 키는 해당 실행에만 적용합니다. 기존 서버 소스와 이전 작업 변경은 수정하지 않았습니다.
+- 실행 결과: 고유 계정 10,000개 준비 50,000요청, 본 부하 100,000요청 모두 성공했습니다. 본 부하 131.44초, 760.81req/s, 실제 최대 활성 클라이언트·진행 HTTP는 각각 747개입니다. 골드 9,750·공격력 강화 레벨 2·보유 무기 2개를 10,000개 계정에서 직접 DB 조회로 검증했고 음수 골드는 0개였습니다.
+- 검증: Release 빌드 오류 0개, 기존 자동 테스트 200개 통과, 정상·부정 요청 스모크와 실행 전후 health 통과, 테스트 호스트·이번 실행의 MySQL·Redis 정리 완료. Redis 준비 스크립트 Bash 구문을 확인했습니다. 기존 전이 패키지 NU1902·NU1903 경고는 결과에 기록했습니다.
+- 계측 보완: 이번 10,000개 실행의 MySQL CPU·메모리는 작업 프로세스 식별 검증이 부족해 보고서에서 제외했습니다. 이후 실행기는 DB PID 파일로 실제 작업 프로세스를 조회하도록 보완했고 추가 10개 스모크가 통과했습니다.
+- 해석 제한: 서버와 부하 생성기가 같은 프로세스를 사용합니다. 관측된 동시 부하는 747개이며, 이 결과만으로 10,000개 동시 활성 상태의 수용 여부나 장시간 안정성을 판단할 수 없습니다. 단일 실행의 계정 수와 동시 실행 상한·실제 활성 수를 구분해 기록했습니다.
+- 남은 사용자 결정: 없음. 커밋·push·운영 배포는 수행하지 않았습니다.
+
+## 2026-12-21 - Grafana Cloud OpenTelemetry 연결 준비
+
+- 목적: 사용자가 선택한 Grafana Cloud로 API 지연·처리량·오류, .NET 자원, MySQL 클라이언트 지표·추적을 전송할 수 있도록 구성합니다.
+- 변경 영역: 서버 `Program.cs`의 계측 등록, `Common/Observability/`와 `Options/ObservabilityOptions.cs`, 패키지·appsettings, Compose·환경변수 예시, 계측 테스트, 더미 호스트의 로그 공급자 유지, 배포 안내·6개 패널 대시보드·로컬 OTLP 검증 스크립트.
+- 반영 내용: 기본 비활성, 추적 샘플링 10%, 지표 전송 주기 30초, Cloud HTTPS·전송 자격증명 검증을 적용했습니다. 로컬 loopback 검증은 운영 외 환경에서 자격증명 없이만 허용합니다. SQL·접속 문자열·URL·개인정보와 원문 예외를 제외하고 Warning 이상 로그는 범주·이벤트 ID·예외 형식 중심으로 전송합니다. 제거할 수 없는 스팬 이벤트·링크는 전송 대상에서 제외합니다.
+- 의존성: OpenTelemetry 안정 버전 1.22.0을 사용합니다. 새 전이 의존성 `Microsoft.Bcl.Cryptography`의 보안 경고는 수정 버전 10.0.16을 명시해 해소했습니다. 기존 MySqlConnector·Pkcs 경고는 남아 있습니다.
+- 검증: Release 빌드 오류 0개, 전체 자동 테스트 221개 통과. 임시 MySQL·Redis·실제 Kestrel과 loopback OTLP 수신기를 사용한 스모크에서 traces·metrics·logs 전송, 프로세스 CPU·메모리와 MySQL 풀 지표, DB Execute 스팬, 개인정보·원문 예외·상속된 인증 헤더 제외를 확인했습니다. 기존 10,000개 결과 파일은 보존했습니다. 대시보드 JSON의 6개 패널 구문을 확인했습니다.
+- 실제 연결 상태: Grafana Cloud 연결 도구는 아직 연결되지 않았고 `app.env`의 OTLP 주소·instance ID·ingestion token도 비어 있습니다. Cloud 계정 연결과 전송 설정 후 실제 스택의 수신·대시보드 표시 확인이 남아 있습니다.
+- 배포 설정 검사: 기존 WSL의 PyYAML로 Compose YAML·5개 환경변수 매핑·예시 변수와 대시보드 JSON 검사를 통과했습니다. 현재 Windows Docker CLI가 없어 실제 Compose 렌더링과 컨테이너 배포는 검증하지 않았습니다.
+- 범위: 현재 계측은 .NET 앱과 MySQL 클라이언트입니다. VM 전체·MySQL 서버·Redis 서버 자원 수집은 포함하지 않습니다. 소스·설정 준비만 수행했으며 운영 배포·커밋·push는 하지 않았습니다.
+
+## 2026-12-23 - Cloud 연동 더미 클라이언트 10,000개 재실행과 WSL NAT 복구
+
+- 목적: Grafana Cloud 전송을 활성화한 실제 10,000개 더미 부하를 실행하고 성능·안정성·오류를 `DummyClientResult.md`에 갱신합니다.
+- 변경 영역: 사용자 `.wslconfig`의 NAT·localhost forwarding 설정, 결과 보고서, 이 변경 요약. 이전 정상 결과와 WSL 준비 실패 결과·원래 WSL 설정은 `DummyClient/temp-build/`에 백업했습니다.
+- 복구: mirrored 네트워크가 `0x8007054f`로 none 모드에 빠져 WSL Redis에 연결하지 못했습니다. 사용자 선택에 따라 NAT로 전환했고 실제 네트워크 모드와 Windows → WSL localhost TCP 연결을 확인했습니다.
+- 실행: 2026-12-23 01:28:03~01:35:21 KST, 전용 MySQL·Redis·테스트 메일함·실제 Kestrel HTTP를 사용했습니다. 서버 http 프로필의 Observability 설정만 자식 프로세스 환경변수에 전달했습니다.
+- 검증: 고유 계정 10,000개 준비 50,000요청, 본 부하 100,000요청 모두 성공했습니다. 본 부하 111.24초·898.97req/s, 실제 최대 활성 클라이언트·진행 HTTP 1,038개입니다. 10,000개 계정의 골드 9,750·공격력 강화 레벨 2·보유 무기 2개와 음수 골드 0개를 DB에서 검증했고 테스트 자원 정리까지 종료 코드 0으로 완료했습니다.
+- Cloud 확인 범위: 사전 OTLP traces·metrics HTTP 200, logs HTTP 204를 확인했습니다. 이번 회차의 전체 Cloud 수신량과 모든 패널 표시는 별도 검증 범위입니다. 서버와 부하 생성기가 같은 프로세스여서 자원 값은 합산이며, 10,000개 동시 활성 상태를 검증한 결과는 아닙니다.
+- 남은 사용자 결정: 없음. 선택한 WSL NAT 설정을 유지합니다.
+
+## 2026-12-23 - 보상 검증 모드 추가 및 수령 시각 정밀도 수정
+
+- 목적: 성능 최적화에 앞서 사용자가 선택한 기존 더미 클라이언트 방식으로 보상 기능을 실제 MySQL·Redis·HTTP에서 검증합니다.
+- 변경 영역: `DummyClient`의 `--scenario rewards` 옵션·보상/세션 클라이언트·검증 시나리오·별도 보고서와 README, 격리 Redis의 멱등적 중단 처리, `SurvivalGameSession.Claim`, 보상 회귀 테스트, `RewardClientResult.md`와 이 변경 요약.
+- 구현: 기본 정상 계정 10개와 경계·장애 계정 10개를 사용합니다. 정상 지급·시작 재시도·변경된 중복 청구·재로그인 후 인벤토리·TTL·다른 계정·조작 입력·진행 유실·동시 청구·골드 한도·만료·저장 행 생성·실제 Redis 종료와 SQL 확정 결과 지급을 검사합니다. Auth 제한만 기존 테스트 호스트에서 해제하고 PlayerMutation 제한은 유지합니다. 기능 검증의 Cloud 전송은 끕니다.
+- 발견 및 사용자 선택: 첫 실DB 실행에서 최초와 재청구의 수령 시각이 .NET 100ns와 MySQL datetime(6)의 정밀도 차이로 달랐습니다. 골드 중복 지급은 없었습니다. 사용자 선택에 따라 저장 전 수령 시각을 마이크로초 단위로 맞춰 추가 조회 없이 응답을 일치시켰습니다.
+- 검증: 수정 전 새 회귀 테스트가 소수 시각 불일치로 실패하는 것을 재현했습니다. 수정 후 Release 빌드 오류 0개·전체 자동 테스트 222개 통과, 실제 보상 검증 14/14 통과, 정상 흐름 10/10·요청 실패 0건입니다. 동시 청구 4건은 HTTP 200 1건·409 3건이었으며 최초 지급은 1회였습니다. 20개 계정 골드와 지급 확정 14개 세션을 DB에서 대조했고 상태 불일치·음수 골드는 0개였습니다. 기존 load 모드 계정 2개 회귀 스모크도 통과했습니다.
+- 보존: 기존 10,000개 부하 보고서의 SHA256이 작업 전후 일치함을 확인했습니다. 최초 실패한 보상 보고서는 `DummyClient/temp-build/RewardClientResult-before-timestamp-fix.md`에 보존했습니다.
+- 제한: Redis 키 삭제와 SQL 시각 배치로 유실·만료 조건을 재현합니다. 실제 TTL과 Redis 프로세스 종료를 검사하지만 Redis 재시작·재연결 복구, 실제 전투의 정당성, Unity UI·실제 SMTP는 이번 범위에 포함하지 않습니다. 기존 MySqlConnector·Pkcs 패키지 경고는 남아 있습니다.
+- 남은 사용자 결정: 없음.
