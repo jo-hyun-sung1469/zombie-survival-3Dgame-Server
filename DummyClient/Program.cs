@@ -1,1 +1,3 @@
-Console.WriteLine("Hello, World!");
+using DummyClient;
+
+return await DummyClientRun.ExecuteAsync(args);
