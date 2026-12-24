@@ -1,5 +1,7 @@
 # Docker Compose 배포 가이드
 
+Grafana Cloud 연결·수집 범위·대시보드·검증 절차는 [관측 구성 안내](observability.md)를 참고하세요.
+
 ## 현재 운영 전략
 
 운영 서버는 AWS EC2의 Ubuntu이며, 현재 배포 계정은 `ubuntu`, 배포 경로는 `/home/ubuntu/zombie-survival-server`입니다. 앱·MySQL·Caddy를 Docker Compose로 운영하고 Main CD가 EC2에 직접 SSH로 접속해 배포합니다. Tailscale은 사용하지 않습니다. Windows PC의 Docker Desktop은 로컬 검증용이며 S3 백업은 기본적으로 비활성화되어 있습니다.
