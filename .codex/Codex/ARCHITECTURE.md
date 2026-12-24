@@ -2,91 +2,36 @@
 
 ## Entry Point
 
-`Program.cs` composes the HTTP pipeline, authentication, EF Core, and feature services.
-
-Current DI registrations:
-
-- `IAuthService -> DbAuthService`
-- `IJwtTokenService -> JwtTokenService`
-- `IInventoryService -> InventoryService`
+`Program.cs` composes the HTTP pipeline, JWT auth, rate limiting, EF Core (MySQL), Redis session storage, and feature services. Read it for the current DI registrations instead of relying on a copied list.
 
 ## Domain Layout
 
-The project uses domain folders instead of shared `Controllers/` and `Services/` buckets.
+Domain folders instead of shared `Controllers/` and `Services/` buckets. Current domains: `Auth`, `Player`, `Inventory`, `Firearm`, `WeaponUpgrade`, `Gacha`, `GameSession`, `Reward`, plus `Contracts/`, `Common/`, `Data/`, `Options/`.
 
 ```text
-zombie_servival-3Dgame_Server/
-├── Auth/
-│   ├── AuthController.cs
-│   ├── IAuthService.cs
-│   ├── DbAuthService.cs
-│   ├── IJwtTokenService.cs
-│   ├── JwtTokenService.cs
-│   └── Models/
-├── Inventory/
-│   ├── InventoryController.cs
-│   ├── IInventoryService.cs
-│   ├── InventoryService.cs
-│   └── Models/
-├── Contracts/
-│   ├── Auth/
-│   └── Inventory/
-├── Data/
-└── Options/
+{Domain}/
+|-- {Domain}Controller.cs
+|-- I{Domain}Service.cs
+|-- {Domain}Service.cs
+`-- Models/            # only when the domain owns DB tables
 ```
 
 ## Flow
 
-Preferred request flow:
-
 ```text
-HTTP Request
-  -> Controller
-  -> Domain Service
-  -> GameDbContext
-  -> Response DTO
+HTTP Request -> Controller -> Domain Service -> GameDbContext / Options / Redis store -> Response DTO
 ```
 
-Rules:
-
-- Controllers own routing, status codes, auth attributes, and model binding
-- Services own business logic and data coordination
-- Persistence models stay inside their domain under `Models/`
-- Shared DTOs stay in `Contracts/{Domain}/`
-
-## Current Domains
-
-### Auth
-
-Responsibilities:
-
-- Register users
-- Validate username/password credentials
-- Issue JWT access tokens
-- Expose authenticated identity through `/api/auth/me`
-
-### Inventory
-
-Responsibilities:
-
-- Read authoritative player save data for the authenticated user
-- Keep gold and weapon ownership mutations inside server-owned domain services
-- Reject client attempts to replace privileged progression state
+- Controllers own routing, status codes, auth attributes, and model binding.
+- Services own business logic and data coordination, and return result objects instead of HTTP types.
+- Persistence models stay inside their domain under `Models/`; shared DTOs stay in `Contracts/{Domain}/`.
 
 ## Data Layer
 
-`GameDbContext` currently manages:
-
-- `Users`
-- `PlayerSaveData`
-- `PlayerWeaponStates`
-
-MySQL is the configured provider, and startup applies committed EF Core migrations with `Database.MigrateAsync()`.
+- `GameDbContext` DbSets: `Users`, `SurvivalGameSessions`, `AuthVerificationCodes`, `PlayerSaveData`, `PlayerWeaponStates`, `PlayerStatUpgradeStates`, `FirearmDefinitions`.
+- MySQL is the provider; startup applies committed EF Core migrations.
+- In-game progress (KillZombies, ClearWave, SurvivalTimeSeconds) is stored in Redis Hashes keyed by player and session with a short TTL; reward-claim state is persisted in MySQL with a unique session id.
 
 ## Adding A New Domain
 
-1. Create a new domain folder under the project root.
-2. Add a controller, service interface, service implementation, and domain models.
-3. Add DTOs under `Contracts/{Domain}/` if the API contract is shared.
-4. Register the service in `Program.cs`.
-5. Extend `GameDbContext` and `OnModelCreating` if persistence is needed.
+See `.codex/skills/aspnet-api-arch/SKILL.md`.

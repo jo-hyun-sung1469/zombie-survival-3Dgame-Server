@@ -17,15 +17,17 @@ Players fight off zombies coming from all directions. The server handles authent
 
 ```text
 zombie_servival-3Dgame_Server/
-|-- Auth/               # Login, logout, registration
-|-- Player/             # Character stats, in-game stat increases
-|-- Inventory/          # Gold, weapons owned, weapon enhancement/stats
+|-- Auth/               # Registration with email code, login, JWT issuance
+|-- Player/             # Character stats, in-game stat upgrades
+|-- Inventory/          # Gold, weapons owned, save data read
+|-- Firearm/            # Firearm catalog and stats
+|-- WeaponUpgrade/      # Weapon enhancement
 |-- Gacha/              # Roulette, probability, reward grant
-|-- GameSession/        # Continue, restart, new game, wave state
-|-- Reward/             # Kill count and reward calculation
-|-- Zombie/             # Difficulty scaling, wave configuration
+|-- GameSession/        # Session start, wave progress (Redis), retention cleanup
+|-- Reward/             # Reward calculation and idempotent claim
+|-- Common/             # ProblemDetails, exception handlers, rate-limit policy names
 |-- Contracts/          # Domain request/response DTOs
-|-- Data/               # EF Core DbContext
+|-- Data/               # EF Core DbContext, catalog seeder
 |-- Options/            # Configuration binding types
 `-- Program.cs          # DI, auth, EF Core, OpenAPI pipeline
 ```
@@ -33,7 +35,10 @@ zombie_servival-3Dgame_Server/
 ## Tech Stack
 
 - .NET 10 ASP.NET Core Web API
-- EF Core with MySQL
+- EF Core with MySQL (Pomelo)
+- Redis (StackExchange.Redis, Sentinel in deployment) for in-game session progress
+- MailKit SMTP for registration email codes
+- ASP.NET Core rate limiting on auth endpoints
 - JWT Bearer authentication
 - `PasswordHasher<TUser>` for password hashing
 - OpenAPI in development
@@ -41,8 +46,10 @@ zombie_servival-3Dgame_Server/
 ## Commands
 
 - Build: `dotnet build`
-- Run: `dotnet run --project .\zombie_servival-3Dgame_Server\zombie_servival-3Dgame_Server.csproj`
-- Smoke test: use `zombie_servival-3Dgame_Server.http`
+- Test: `dotnet test .\zombie_survival-3Dgame_Server.Tests\zombie_survival-3Dgame_Server.Tests.csproj`
+- Run: `dotnet run --project .\zombie_servival-3Dgame_Server\zombie_survival-3Dgame_Server.csproj`
+- Smoke test: use `zombie_servival-3Dgame_Server/zombie_servival-3Dgame_Server.http`
+- Note: the project folder is spelled `servival`, but the csproj files are spelled `survival`.
 
 ## Architecture Conventions
 
@@ -68,7 +75,8 @@ zombie_servival-3Dgame_Server/
 
 - MySQL via `GameDbContext`.
 - `Database.MigrateAsync()` at startup; schema changes require an EF Core migration.
-- `PlayerSaveData` owns `PlayerWeaponState` through cascade delete.
+- `PlayerSaveData` owns `PlayerWeaponState` and `PlayerStatUpgradeState` through cascade delete.
+- In-game progress lives in Redis; reward-claim state (unique `SessionId`) lives in MySQL.
 - New entities go in the owning domain's `Models/` folder and are registered in `GameDbContext`.
 
 ## Domain Status
@@ -77,11 +85,13 @@ zombie_servival-3Dgame_Server/
 |--------|--------|
 | Auth | 완료 |
 | Inventory | 완료 |
-| Player | 계획됨 |
-| Gacha | 계획됨 |
-| GameSession | 계획됨 |
-| Reward | 계획됨 |
-| Zombie | 계획됨 |
+| Firearm | 완료 |
+| WeaponUpgrade | 완료 |
+| Player | 완료 |
+| Gacha | 완료 |
+| GameSession | 완료 (Redis 진행 기록) |
+| Reward | 완료 (Redis 검증 연동) |
+| Zombie | 계획됨 (폴더 없음) |
 
 ## Practical Notes
 
@@ -112,8 +122,12 @@ zombie_servival-3Dgame_Server/
 Skills in `.codex/skills/`:
 
 - `project-change-plan`: check `project_changes.md` on user request, prompt for missing requirements, and write `change_planning.md` only after checking the requirements
-- `aspnet-api-arch`: domain structure, controller/service rules
+- `aspnet-api-arch` / `csharp-game-arch`: domain structure, controller/service/DTO rules
 - `jwt-auth-flow`: claims, registration, login rules
 - `player-save-flow`: save/load semantics, mapping rules
 - `efcore-mysql-persistence`: entity config, query rules
-- `dotnet-server-verify`: build and smoke test workflow
+- `dotnet-server-verify`: build, test, and smoke test workflow
+- `test-guide`, `code-review`, `security-checklist`, `performance-review`: test conventions and review checklists
+- `commit`, `pr-draft`, `resolve-pr-comments`: git and PR workflow
+
+Agents live in `.codex/agents/*.toml` (`_catalog/` holds one-line descriptions). Hooks in `.codex/hooks/` are wired through `.codex/hooks.json` and run only in Codex-style hosts.

@@ -15,9 +15,9 @@
 - Return `409 Conflict` for duplicate usernames, `401 Unauthorized` for bad credentials.
 - Keep JWT secrets and issuer/audience in configuration, not source code.
 
-### Inventory
-- Validate `Gold` is non-negative.
-- `WeaponStates` is required — reject requests missing it.
+### Inventory / Player / WeaponUpgrade
+- There is no client save upload; gold, ownership, and stat levels change only through server-owned flows.
+- Weapon and stat names are validated against the server catalog.
 - Player ID comes from JWT claim only, never from the request body.
 
 ### Gacha
@@ -26,16 +26,15 @@
 - Every pull result is logged with player ID, item ID, and rarity.
 
 ### GameSession
-- Wave number and player HP come from server state, not client-supplied values.
-- Validate that a resumed session belongs to the authenticated player.
+- Wave progress comes from server-recorded Redis state and server time, not client-supplied values.
+- Validate that a session belongs to the authenticated player.
 
 ### Reward
-- Kill count is tracked server-side — do not trust client-reported values.
-- Reward calculation runs on the server before any item or gold is granted.
+- Kill count, wave, and survival time are verified against Redis progress before any gold is granted.
+- Reward claims are idempotent per session id.
 
-### Zombie
-- Difficulty tier and wave configuration are server-defined.
-- Clients cannot submit or override spawn parameters.
+### Zombie (planned)
+- Difficulty tier and wave configuration must be server-defined; clients cannot override spawn parameters.
 
 ## Anti-Cheat Baseline
 
