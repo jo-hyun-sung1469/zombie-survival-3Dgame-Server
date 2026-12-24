@@ -75,3 +75,41 @@ internal sealed class ApiTransport(HttpClient client, RunMetrics metrics)
         }
     }
 }
+
+internal sealed class AuthClient(ApiTransport api, TestMailbox mailbox)
+{
+    public async Task<Account> RegisterAsync(string name, string credential, CancellationToken ct)
+    {
+        var availability = await api.SendAsync<UserNameAvailabilityResponse>("Auth.Username", HttpMethod.Get,
+            $"api/auth/register/username-availability?userName={Uri.EscapeDataString(name)}", null, null, ct);
+        Check(availability.IsAvailable, "새 계정 닉네임 사용 가능 여부");
+        var email = $"{name}@example.invalid";
+        var sent = await api.SendAsync<RegisterEmailCodeResponse>("Auth.EmailCode", HttpMethod.Post,
+            "api/auth/register/email-code", new SendRegisterEmailCodeRequest { Email = email }, null, ct);
+        await api.SendAsync<VerifyRegisterEmailCodeResponse>("Auth.VerifyCode", HttpMethod.Post,
+            "api/auth/register/email-code/verify", new VerifyRegisterEmailCodeRequest
+            { EmailVerificationId = sent.EmailVerificationId, Code = mailbox.Take(email) }, null, ct);
+        var registered = await api.SendAsync<RegisterResponse>("Auth.Register", HttpMethod.Post,
+            "api/auth/register", new Dictionary<string, object>
+            { ["userName"] = name, ["email"] = email, ["emailVerificationId"] = sent.EmailVerificationId,
+                ["password"] = credential }, null, ct, 201);
+        var login = await LoginAsync(name, credential, ct);
+        Check(login.UserName == name && !string.IsNullOrWhiteSpace(login.AccessToken), "가입 계정의 로그인 응답");
+        return new Account(name, credential, registered.UserId, login.AccessToken);
+    }
+
+    public Task<LoginResponse> LoginAsync(string name, string credential, CancellationToken ct) =>
+        api.SendAsync<LoginResponse>("Auth.Login", HttpMethod.Post, "api/auth/login",
+            new Dictionary<string, string> { ["userName"] = name, ["password"] = credential }, null, ct);
+
+    public async Task MeAsync(Account account, CancellationToken ct)
+    {
+        var me = await api.SendAsync<JsonElement>("Auth.Me", HttpMethod.Get, "api/auth/me", null, account.Token, ct);
+        Check(me.GetProperty("userId").GetString() == account.UserId, "JWT 사용자 식별자");
+    }
+
+    internal static void Check(bool condition, string invariant)
+    {
+        if (!condition) throw new InvariantFailure(invariant);
+    }
+}
