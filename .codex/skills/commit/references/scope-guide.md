@@ -6,6 +6,7 @@
 |---|---|---|
 | `auth` | Registration, login, JWT issuance, claim handling | `fix(auth): reject duplicate usernames case-insensitively` |
 | `player-data` | Player save endpoints, save DTOs, save mapping | `update(player-data): persist weapon ownership state` |
+| `gacha` / `player` / `reward` / `game-session` / `firearm` / `weapon-upgrade` | The named domain's controller, service, or models | `feat(reward): add idempotent survival reward claim` |
 | `data` | `GameDbContext`, entity configuration, indexes, relationships | `refactor(data): tighten mysql entity constraints` |
 | `services` | Service-layer changes not limited to one endpoint | `refactor(services): split token creation from credential validation` |
 | `api` | Routing, controller response codes, API contract changes | `update(api): return not found for missing player save data` |
