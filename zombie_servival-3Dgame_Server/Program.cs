@@ -121,7 +121,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
     options.KnownIPNetworks.Add(network);
 });
-builder.Services.AddRateLimiter(options =>
+builder.Services.AddRateLimiter(options =>//요청횟수 제한
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy(
@@ -150,7 +150,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
     var databaseName = builder.Configuration["Database:Name"];
     var databaseUser = builder.Configuration["Database:User"];
     var databaseCredential = builder.Configuration["Database:Credential"];
-
+    
     if (string.IsNullOrWhiteSpace(databaseHost)
         || string.IsNullOrWhiteSpace(databaseName)
         || string.IsNullOrWhiteSpace(databaseUser)
@@ -172,7 +172,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
         Port = builder.Configuration.GetValue<uint?>("Database:Port") ?? 3306,
         Database = databaseName,
         UserID = databaseUser,
-        CharacterSet = "utf8mb4",
+        CharacterSet = "utf8mb4",   
         SslMode = databaseSslMode,
         AllowPublicKeyRetrieval =
             IsInternalDatabaseHost(databaseHost) && databaseSslMode == MySqlSslMode.Disabled
@@ -186,8 +186,8 @@ builder.Services.AddDbContext<GameDbContext>(options =>
     options.UseMySql(connectionString, GameDbContextFactory.MySqlServerVersion));
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<GameDbContext>(
-        "mysql",
-        failureStatus: HealthStatus.Unhealthy,
+        "mysql",    
+        failureStatus: HealthStatus.Unhealthy,          
         tags: ["ready"]);
 builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
@@ -246,7 +246,7 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 app.MapHealthChecks("/live", new HealthCheckOptions
 {
     Predicate = _ => false
-}).AllowAnonymous();
+}).AllowAnonymous();    
 app.MapControllers();
 
 app.Run();
