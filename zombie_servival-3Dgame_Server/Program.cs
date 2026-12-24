@@ -10,6 +10,7 @@ using Microsoft.IdentityModel.Tokens;
 using MySqlConnector;
 using zombie_survival_3Dgame_Server.Auth;
 using zombie_survival_3Dgame_Server.Common;
+using zombie_survival_3Dgame_Server.Common.Observability;
 using zombie_survival_3Dgame_Server.Data;
 using zombie_survival_3Dgame_Server.Firearm;
 using zombie_survival_3Dgame_Server.Firearm.Configuration;
@@ -24,6 +25,7 @@ using zombie_survival_3Dgame_Server.WeaponUpgrade;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile("player-defaults.local.json", optional: true, reloadOnChange: true);
+builder.AddGameObservability();
 var trustedProxyNetwork = GetTrustedProxyNetwork(builder.Configuration, builder.Environment);
 
 // Add services to the container.
