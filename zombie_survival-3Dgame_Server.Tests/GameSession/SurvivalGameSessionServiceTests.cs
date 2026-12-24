@@ -79,7 +79,7 @@ public sealed class SurvivalGameSessionServiceTests
     }
 
     [Fact]
-    public async Task AbandonAsync_ActiveSession_CompletesWithLastCheckpointAndAllowsNewStart()
+    public async Task AbandonAsync_ActiveSession_RecordsCheckpointWithoutRewardAndAllowsNewStart()
     {
         // Given
         using var requestCancellation = new CancellationTokenSource();
@@ -96,9 +96,14 @@ public sealed class SurvivalGameSessionServiceTests
         // When
         var abandoned = await service.AbandonAsync("player-1", started!.SessionId, cancellationToken);
         var next = await service.StartAsync("player-1", cancellationToken);
+        var reward = await SessionTestServices.Reward(context, clock).ClaimAsync("player-1",
+            new RewardRequest { SessionId = started.SessionId, SurvivalTime = 60, ClearWave = 3, KillZombies = 40 }, cancellationToken);
 
         // Then
         abandoned!.CompletedAtUtc.Should().NotBeNull();
+        abandoned.AwardedGold.Should().Be(0);
+        reward.Response!.AwardedGold.Should().Be(0);
+        reward.Response.AlreadyClaimed.Should().BeTrue();
         abandoned.ClearWave.Should().Be(3);
         abandoned.KillZombies.Should().Be(40);
         abandoned.SurvivalTimeSeconds.Should().Be(60);

@@ -78,10 +78,12 @@ public sealed class SurvivalGameSessionService(GameDbContext dbContext, TimeProv
         if (session is null || IsExpired(session)) return null;
         if (session.CompletedAtUtc.HasValue) return ToResponse(session);
 
-        // Close with the last verified checkpoint; the result stays claimable through the reward API.
+        // Keep the last checkpoint for records, but settle with zero gold: abandoned sessions earn no reward.
         var checkpoint = await progressStore.GetProgressAsync(session, cancellationToken);
-        session.CompleteWithReportedStats(timeProvider.GetUtcNow().UtcDateTime,
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        session.CompleteWithReportedStats(now,
             checkpoint?.SurvivalTimeSeconds ?? 0, checkpoint?.ClearWave ?? 0, checkpoint?.KillZombies ?? 0);
+        session.Claim(0, now);
         await dbContext.SaveChangesAsync(cancellationToken);
         try { await progressStore.FinalizeTtlAsync(session, cancellationToken); }
         catch (RedisSessionUnavailableException) { }
