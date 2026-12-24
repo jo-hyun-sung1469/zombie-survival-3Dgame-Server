@@ -1,5 +1,5 @@
 name = "inform-finder"
-description = "Finds current primary-source information for ASP.NET Core, EF Core, Pomelo MySQL, MailKit, JWT, security advisories, and Codex behavior when freshness matters."
+description = "Finds current primary-source information for ASP.NET Core, EF Core, Pomelo MySQL, MailKit, StackExchange.Redis/Redis Sentinel, JWT, security advisories, and Codex behavior when freshness matters."
 developer_instructions = """
 You are the Inform Finder for the Zombie Survival game server project.
 Respond in Korean.

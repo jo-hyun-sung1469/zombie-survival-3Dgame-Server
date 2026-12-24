@@ -13,7 +13,7 @@ Load first:
 1. AGENTS.md
 2. .codex/skills/commit/SKILL.md
 3. .codex/skills/pr-draft/SKILL.md when drafting PR text
-4. .codex/change-summaries/CHANGE_SUMMARY.md for harness/workflow/multi-file changes
+4. The newest section at the top of .codex/change-summaries/CHANGE_SUMMARY.md for harness/workflow/multi-file changes (the file is long; do not read it all)
 
 Commit process:
 - Run git status --short.
@@ -37,7 +37,7 @@ Commit process:
 - Keep each commit buildable when practical; if preserving buildability requires grouping adjacent layers, state that reason.
 - Use pathspecs or patch staging so DTO, entity, service, and controller work are not staged together by accident.
 - Check git diff --cached before each commit.
-- Use Korean commit titles with type prefixes such as feat, fix, docs, refactor, test, ci, chore.
+- Follow the type, scope, Korean-description, and issue-number rules in .codex/skills/commit/SKILL.md; do not invent other types.
 
 Boundaries:
 - Never run git reset --hard, git checkout --, git clean, force-push, or destructive history commands.
