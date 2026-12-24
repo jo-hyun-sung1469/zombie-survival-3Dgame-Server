@@ -33,7 +33,11 @@ public sealed class RedisSessionMonitor(RedisSessionHealthCheck health, IHttpCli
                 try
                 {
                     using var response = await clients.CreateClient("RedisAlert").PostAsJsonAsync(options.Value.AlertWebhookUrl,
-                        new { text = "Zombie Survival: Redis session storage unavailable after failover grace period.", occurredAtUtc = now }, stoppingToken);
+                        new
+                        {
+                            content = $"Zombie Survival: Redis 세션 저장소 장애가 지속되고 있습니다. 세션 기록 및 미확정 보상 요청을 거부합니다.\n발생 시각(UTC): {now:O}",
+                            allowed_mentions = new { parse = Array.Empty<string>() }
+                        }, stoppingToken);
                     if (!response.IsSuccessStatusCode) logger.LogError("Redis alert webhook returned {StatusCode}.", (int)response.StatusCode);
                 }
                 catch (HttpRequestException) { logger.LogError("Redis alert webhook could not be delivered."); }
