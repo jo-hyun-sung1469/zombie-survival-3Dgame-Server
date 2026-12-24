@@ -68,6 +68,7 @@ public sealed class SurvivalGameSession
         ArgumentOutOfRangeException.ThrowIfNegative(gold);
         Version = checked(Version + 1);
         AwardedGold = gold;
-        ClaimedAtUtc = claimedAtUtc;
+        // Match datetime(6) so the first response and a SQL-backed replay agree.
+        ClaimedAtUtc = new DateTime(claimedAtUtc.Ticks - claimedAtUtc.Ticks % 10, DateTimeKind.Utc);
     }
 }

@@ -61,6 +61,31 @@ public sealed class SurvivalRewardServiceTests
         (await context.PlayerSaveData.SingleAsync(cancellationToken)).Version.Should().Be(1);
     }
 
+    [Fact]
+    public async Task ClaimAsync_SubMicrosecondClock_ReplayKeepsStoredPrecision()
+    {
+        // Given: MySQL datetime(6) cannot retain the final 100-nanosecond digit.
+        using var cancellation = new CancellationTokenSource();
+        using var context = CreateContext();
+        var session = await SeedAsync(context, completed: true, cancellationToken: cancellation.Token);
+        var observedTime = StartedAt.AddSeconds(100).AddTicks(1237);
+        var expectedTime = StartedAt.AddSeconds(100).AddTicks(1230);
+        var clock = new SessionTestServices.FixedClock(new DateTimeOffset(observedTime));
+        var service = SessionTestServices.Reward(context, clock);
+
+        // When
+        var first = await service.ClaimAsync("player-1", CreateRequest(session.Id), cancellation.Token);
+        context.ChangeTracker.Clear();
+        var replay = await service.ClaimAsync("player-1", CreateRequest(session.Id), cancellation.Token);
+
+        // Then
+        first.Response!.ClaimedAtUtc.Should().Be(expectedTime);
+        replay.Response!.ClaimedAtUtc.Should().Be(first.Response.ClaimedAtUtc);
+        (await context.SurvivalGameSessions.SingleAsync(cancellation.Token)).ClaimedAtUtc.Should().Be(expectedTime);
+        (await context.PlayerSaveData.SingleAsync(cancellation.Token)).Gold.Should().Be(550);
+        (await context.PlayerSaveData.SingleAsync(cancellation.Token)).Version.Should().Be(1);
+    }
+
     [Theory]
     [InlineData("player-2", false)]
     [InlineData("player-1", true)]
