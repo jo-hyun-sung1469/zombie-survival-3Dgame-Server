@@ -35,3 +35,19 @@ public sealed class TelemetryTracePrivacyProcessor : BaseProcessor<Activity>
             : $"{activity.GetTagItem("http.request.method") ?? "HTTP"} {activity.GetTagItem("http.route") ?? "unmatched"}";
     }
 }
+
+public sealed class TelemetryLogPrivacyProcessor : BaseProcessor<LogRecord>
+{
+    public override void OnEnd(LogRecord record)
+    {
+        var exceptionType = record.Exception?.GetType().FullName;
+        record.Body = "Application event";
+        record.FormattedMessage = null;
+        record.Exception = null;
+        record.TraceState = null;
+        record.EventId = new EventId(record.EventId.Id);
+        record.Attributes = exceptionType is null
+            ? Array.Empty<KeyValuePair<string, object?>>()
+            : [new("exception.type", exceptionType)];
+    }
+}

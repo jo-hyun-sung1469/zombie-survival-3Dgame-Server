@@ -55,6 +55,16 @@ public static class ObservabilityExtensions
                     reader.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds = 30_000;
                 }));
 
+        builder.Logging.AddFilter<OpenTelemetryLoggerProvider>((_, level) => level >= LogLevel.Warning);
+        builder.Logging.AddOpenTelemetry(logging =>
+        {
+            logging.SetResourceBuilder(resource);
+            logging.IncludeScopes = false;
+            logging.ParseStateValues = true;
+            logging.IncludeFormattedMessage = false;
+            logging.AddProcessor(new TelemetryLogPrivacyProcessor());
+            logging.AddOtlpExporter("GrafanaLogs", options => ConfigureExporter(options, settings, "logs"));
+        });
         return builder;
     }
 
