@@ -113,3 +113,12 @@ internal sealed class AuthClient(ApiTransport api, TestMailbox mailbox)
         if (!condition) throw new InvariantFailure(invariant);
     }
 }
+
+internal sealed class PlayerClient(ApiTransport api)
+{
+    public Task<PlayerStatsResponse> GetAsync(Account account, CancellationToken ct) =>
+        api.SendAsync<PlayerStatsResponse>("Player.Stats", HttpMethod.Get, "api/player/stats/me", null, account.Token, ct);
+    public Task<UpgradePlayerStatResponse> UpgradeAsync(Account account, CancellationToken ct) =>
+        api.SendAsync<UpgradePlayerStatResponse>("Player.Upgrade", HttpMethod.Post, "api/player/stats/upgrades",
+            new UpgradePlayerStatRequest { StatName = "AttackPower" }, account.Token, ct);
+}
