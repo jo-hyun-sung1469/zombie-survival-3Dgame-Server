@@ -10,8 +10,10 @@ using MySqlConnector;
 
 namespace DummyClient;
 
+internal enum RunScenario { Load, Rewards }
+
 internal sealed record RunOptions(int Clients, int Concurrency, int PreparationConcurrency,
-    int TimeoutSeconds, string MySqlPath, string RedisPath, string Output, string RepositoryRoot)
+    int TimeoutSeconds, string MySqlPath, string RedisPath, string Output, string RepositoryRoot, RunScenario Scenario)
 {
     public static RunOptions Parse(string[] args)
     {
@@ -22,25 +24,34 @@ internal sealed record RunOptions(int Clients, int Concurrency, int PreparationC
         for (var i = 0; i < args.Length; i += 2)
         {
             if (i + 1 == args.Length || !new[] { "--clients", "--concurrency", "--prepare-concurrency",
-                    "--timeout", "--mysql", "--redis", "--output" }.Contains(args[i]) || !values.TryAdd(args[i], args[i + 1]))
-                throw new ArgumentException("옵션: --clients --concurrency --prepare-concurrency --timeout --mysql --redis --output (각각 값 필요)");
+                    "--timeout", "--mysql", "--redis", "--output", "--scenario" }.Contains(args[i]) || !values.TryAdd(args[i], args[i + 1]))
+                throw new ArgumentException("옵션: --scenario load|rewards --clients --concurrency --prepare-concurrency --timeout --mysql --redis --output (각각 값 필요)");
         }
         int Number(string name, int fallback, int max)
         {
             var value = values.TryGetValue(name, out var text) ? int.Parse(text, CultureInfo.InvariantCulture) : fallback;
             return value > 0 && value <= max ? value : throw new ArgumentException($"{name}: 1~{max} 필요");
         }
-        var clients = Number("--clients", 10_000, 10_000);
+        var scenario = values.GetValueOrDefault("--scenario", "load") switch
+        {
+            "load" => RunScenario.Load,
+            "rewards" => RunScenario.Rewards,
+            _ => throw new ArgumentException("--scenario: load 또는 rewards 필요")
+        };
+        var clients = Number("--clients", scenario == RunScenario.Rewards ? 10 : 10_000,
+            scenario == RunScenario.Rewards ? 100 : 10_000);
+        if (scenario == RunScenario.Rewards && clients < 2)
+            throw new ArgumentException("보상 검증은 사용자 격리 확인을 위해 --clients 2 이상이 필요합니다.");
         var extractedRedis = Path.Combine(root, "DummyClient", "temp-build", "redis-tool", "extracted");
         var defaultRedis = Directory.Exists(extractedRedis)
             ? "wsl:Ubuntu:" + LocalRedis.ToLinuxPath(Path.Combine(extractedRedis, "usr", "bin", "redis-server"))
             : @"C:\Program Files\Redis\redis-server.exe";
-        return new RunOptions(clients, Number("--concurrency", clients, clients),
+        return new RunOptions(clients, Number("--concurrency", scenario == RunScenario.Rewards ? Math.Min(4, clients) : clients, clients),
             Number("--prepare-concurrency", Math.Min(32, clients), clients), Number("--timeout", 120, 600),
             values.GetValueOrDefault("--mysql", @"C:\Program Files\MySQL\MySQL Server 8.0\bin\mysqld.exe"),
             values.GetValueOrDefault("--redis", defaultRedis),
             Path.GetFullPath(values.GetValueOrDefault("--output", Path.Combine(root,
-                "DummyClientResult.md"))), root);
+                scenario == RunScenario.Rewards ? "RewardClientResult.md" : "DummyClientResult.md"))), root, scenario);
     }
 }
 
@@ -54,6 +65,9 @@ internal sealed class RunResult(RunOptions options)
     public RunMetrics Probes { get; } = new();
     public List<string> Checks { get; } = new();
     public Dictionary<string, long> DatabaseChecks { get; } = new();
+    public Dictionary<string, long> DatabaseExpected { get; } = new();
+    public List<VerificationResult> Verifications { get; } = new();
+    public int AuxiliaryAccounts { get; set; }
     public ServerLog ServerLog { get; } = new();
     public ResourceMonitor? Resources { get; set; }
     public string DatabaseVersion { get; set; } = "미실행";
@@ -104,6 +118,13 @@ internal static class DummyClientRun
             Configure("SmtpEmail__UserName", "");
             Configure("RedisSession__Connection", redis.RedisConnection);
             Configure("RedisSession__AlertWebhookUrl", "");
+            if (options.Scenario == RunScenario.Rewards)
+            {
+                Configure("Observability__Enabled", "false");
+                Configure("RedisSession__EndedTtlSeconds", "30");
+                Configure("RedisSession__RetentionDays", "3");
+                Configure("RedisSession__TimeToleranceSeconds", "5");
+            }
             host = new LocalTestHost(Path.Combine(options.RepositoryRoot, "zombie_servival-3Dgame_Server"), mailbox, result.ServerLog);
             host.UseKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
             host.StartServer();
@@ -111,7 +132,7 @@ internal static class DummyClientRun
                 ?? throw new InvalidOperationException("Kestrel 수신 주소가 없습니다.");
             using var client = new HttpClient(new SocketsHttpHandler
                 { UseProxy = false, AllowAutoRedirect = false, UseCookies = false,
-                    MaxConnectionsPerServer = options.Concurrency })
+                    MaxConnectionsPerServer = options.Scenario == RunScenario.Rewards ? Math.Max(4, options.Concurrency) : options.Concurrency })
             {
                 BaseAddress = new Uri(addresses.Addresses.Single()),
                 Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds)
@@ -121,46 +142,53 @@ internal static class DummyClientRun
             await probes.SendAsync<bool>("Health.Before", HttpMethod.Get, "health", null, null, cancellation.Token);
             result.Checks.Add("실행 전 /health 200");
 
-            var prefix = "d" + runId[..8];
-            var smoke = new ClientScenario(probes, mailbox);
-            var smokeAccount = await smoke.Auth.RegisterAsync(prefix + "warm", GenerateCredential(), cancellation.Token);
-            await smoke.ExecuteAsync(smokeAccount, cancellation.Token);
-            await probes.SendAsync<bool>("Probe.Unauthorized", HttpMethod.Get, "api/player-data/me", null, null, cancellation.Token, 401);
-            await probes.SendAsync<bool>("Probe.InvalidLogin", HttpMethod.Post, "api/auth/login",
-                new Dictionary<string, string> { ["userName"] = prefix + "missing", ["password"] = GenerateCredential() },
-                null, cancellation.Token, 401);
-            await probes.SendAsync<bool>("Probe.InvalidStat", HttpMethod.Post, "api/player/stats/upgrades",
-                new { statName = "invalid" }, smokeAccount.Token, cancellation.Token, 400);
-            result.Checks.Add("스모크: 4개 도메인 정상 흐름 및 비인증 401·잘못된 로그인 401·잘못된 스탯 400 확인");
-
-            var accounts = new ConcurrentBag<Account>();
-            var prepare = new ClientScenario(new ApiTransport(client, result.Preparation), mailbox);
-            await RunPhaseAsync("계정 준비", Enumerable.Range(0, options.Clients), options.PreparationConcurrency,
-                result.Preparation, async (index, ct) =>
-                {
-                    var account = await prepare.Auth.RegisterAsync(prefix + "c" + index, GenerateCredential(), ct);
-                    accounts.Add(account);
-                }, cancellation.Token);
-
-            var scenario = new ClientScenario(new ApiTransport(client, result.Load), mailbox);
-            result.Resources = new ResourceMonitor(database.Process);
-            using (var monitoring = new CancellationTokenSource())
+            if (options.Scenario == RunScenario.Rewards)
             {
-                var sampling = result.Resources.RunAsync(monitoring.Token);
-                try
-                {
-                    await RunPhaseAsync("본 부하", accounts, options.Concurrency, result.Load,
-                        scenario.ExecuteAsync, cancellation.Token);
-                }
-                finally { await monitoring.CancelAsync(); await sampling; }
+                await RewardVerification.ExecuteAsync(client, mailbox, database, redis, result, runId, cancellation.Token);
             }
-            // Let responses that reached the server after client timeouts finish before persistence checks.
-            await probes.SendAsync<bool>("Live.After", HttpMethod.Get, "live", null, null, cancellation.Token);
-            await probes.SendAsync<bool>("Health.After", HttpMethod.Get, "health", null, null, cancellation.Token);
-            result.Checks.Add("실행 후 /live·/health 200");
-            await CheckDatabaseAsync(database.DatabaseConnection, prefix, result, cancellation.Token);
-            if (result.Preparation.Completed != options.Clients || result.Load.Completed != options.Clients)
-                result.Failure = "일부 클라이언트가 준비 또는 전체 시나리오를 완료하지 못했습니다.";
+            else
+            {
+                var prefix = "d" + runId[..8];
+                var smoke = new ClientScenario(probes, mailbox);
+                var smokeAccount = await smoke.Auth.RegisterAsync(prefix + "warm", GenerateCredential(), cancellation.Token);
+                await smoke.ExecuteAsync(smokeAccount, cancellation.Token);
+                await probes.SendAsync<bool>("Probe.Unauthorized", HttpMethod.Get, "api/player-data/me", null, null, cancellation.Token, 401);
+                await probes.SendAsync<bool>("Probe.InvalidLogin", HttpMethod.Post, "api/auth/login",
+                    new Dictionary<string, string> { ["userName"] = prefix + "missing", ["password"] = GenerateCredential() },
+                    null, cancellation.Token, 401);
+                await probes.SendAsync<bool>("Probe.InvalidStat", HttpMethod.Post, "api/player/stats/upgrades",
+                    new { statName = "invalid" }, smokeAccount.Token, cancellation.Token, 400);
+                result.Checks.Add("스모크: 4개 도메인 정상 흐름 및 비인증 401·잘못된 로그인 401·잘못된 스탯 400 확인");
+
+                var accounts = new ConcurrentBag<Account>();
+                var prepare = new ClientScenario(new ApiTransport(client, result.Preparation), mailbox);
+                await RunPhaseAsync("계정 준비", Enumerable.Range(0, options.Clients), options.PreparationConcurrency,
+                    result.Preparation, async (index, ct) =>
+                    {
+                        var account = await prepare.Auth.RegisterAsync(prefix + "c" + index, GenerateCredential(), ct);
+                        accounts.Add(account);
+                    }, cancellation.Token);
+
+                var scenario = new ClientScenario(new ApiTransport(client, result.Load), mailbox);
+                result.Resources = new ResourceMonitor(database.Process);
+                using (var monitoring = new CancellationTokenSource())
+                {
+                    var sampling = result.Resources.RunAsync(monitoring.Token);
+                    try
+                    {
+                        await RunPhaseAsync("본 부하", accounts, options.Concurrency, result.Load,
+                            scenario.ExecuteAsync, cancellation.Token);
+                    }
+                    finally { await monitoring.CancelAsync(); await sampling; }
+                }
+                // Let responses that reached the server after client timeouts finish before persistence checks.
+                await probes.SendAsync<bool>("Live.After", HttpMethod.Get, "live", null, null, cancellation.Token);
+                await probes.SendAsync<bool>("Health.After", HttpMethod.Get, "health", null, null, cancellation.Token);
+                result.Checks.Add("실행 후 /live·/health 200");
+                await CheckDatabaseAsync(database.DatabaseConnection, prefix, result, cancellation.Token);
+                if (result.Preparation.Completed != options.Clients || result.Load.Completed != options.Clients)
+                    result.Failure = "일부 클라이언트가 준비 또는 전체 시나리오를 완료하지 못했습니다.";
+            }
         }
         catch (OperationCanceledException)
         {

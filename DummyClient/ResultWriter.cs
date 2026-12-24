@@ -7,6 +7,11 @@ internal static class ResultWriter
 {
     public static async Task WriteAsync(RunResult result)
     {
+        if (result.Options.Scenario == RunScenario.Rewards)
+        {
+            await RewardResultWriter.WriteAsync(result);
+            return;
+        }
         var options = result.Options;
         var text = new StringBuilder();
         text.AppendLine("# Dummy Client 실행 결과");
