@@ -264,7 +264,7 @@ function Get-ZombieDomainNames {
     param([Parameter(Mandatory = $true)][string[]]$RelativePaths)
     $domains = New-Object System.Collections.Generic.List[string]
     foreach ($path in $RelativePaths) {
-        if ($path -match '^zombie_servival-3Dgame_Server/(Auth|Player|Inventory|Gacha|Firearm|WeaponUpgrade|Data|Options|Contracts|Common)(/|$)') {
+        if ($path -match '^zombie_servival-3Dgame_Server/(Auth|Player|Inventory|Gacha|Firearm|WeaponUpgrade|GameSession|Reward|Data|Options|Contracts|Common)(/|$)') {
             $domains.Add($Matches[1])
         }
     }
@@ -388,7 +388,7 @@ function Invoke-ZombieStaticScan {
             if ($line -match '\b(ToListAsync|FirstOrDefaultAsync|SingleOrDefaultAsync|AnyAsync|SaveChangesAsync)\s*\(\s*\)') {
                 Add-Finding $findings "Warning" "Performance" $path $lineNumber "missing-cancellation-token" "Async EF call is missing CancellationToken."
             }
-            if ($line -match '\.ToList\s*\(\s*\)' -and $relative -match '/(Auth|Player|Inventory|Gacha|Firearm|WeaponUpgrade)/') {
+            if ($line -match '\.ToList\s*\(\s*\)' -and $relative -match '/(Auth|Player|Inventory|Gacha|Firearm|WeaponUpgrade|GameSession|Reward)/') {
                 Add-Finding $findings "Warning" "Performance" $path $lineNumber "sync-enumeration" "Synchronous materialization in a service/domain file may block request handling."
             }
             if ($line -match '_logger\.[A-Za-z]+\s*\(\s*\$"') {
