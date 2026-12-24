@@ -1,15 +1,15 @@
 # PC에서 운영 CD 실행
 
-Windows PC의 Ubuntu WSL에 등록한 `zombie-deploy-pc` 실행기를 사용합니다. PC와 WSL 실행기가 켜져 있으면 Main CD의 배포 잡을 PC에서 처리하고, 앱은 AWS EC2에서 계속 실행됩니다. 다른 CI·이미지 게시 잡은 기존 GitHub 실행기를 사용합니다.
+Windows PC의 Ubuntu WSL에 등록한 `zombie-deploy-pc` 실행기를 사용합니다. PC와 WSL 실행기가 켜져 있으면 Main CD의 배포 잡을 PC에서 처리하고, 앱은 별도의 Linux VM에서 실행됩니다. 다른 CI·이미지 게시 잡은 기존 GitHub 실행기를 사용합니다. Google Cloud VM 준비 순서는 [이전 안내](google-cloud.md)를 참고하세요.
 
-## GitHub와 AWS 설정
+## GitHub와 VM 접속 설정
 
 - Repository Variable `DEPLOY_RUNNER`: `zombie-deploy-pc`
 - Repository Variable `SSH_DEPLOY_ENABLED`: `true`
-- production Secret `SSH_HOST`: 앱 EC2의 공개 IPv4 또는 공개 DNS
-- production Secret `SSH_USER`: `ubuntu`
-- 기존 `SSH_KEY`, `SSH_HOST_FINGERPRINT`, GHCR Secret을 유지합니다.
-- EC2 보안 그룹의 SSH TCP 22 소스에 PC에서 실제 사용하는 공인 IPv4 `/32`를 허용합니다. VPN·네트워크 변경 시 출발지 IP도 달라질 수 있습니다.
+- production Secret `SSH_HOST`: 앱 VM의 고정 공개 IPv4 또는 공개 DNS
+- production Secret `SSH_USER`: 해당 VM에 접속하는 실제 Linux 사용자명
+- `SSH_KEY`는 새 VM에서 허용한 공개키와 짝인 개인키, `SSH_HOST_FINGERPRINT`는 새 VM의 호스트 지문으로 설정합니다. GHCR Secret은 기존 구성을 사용합니다.
+- Google Cloud VPC 방화벽에서 해당 VM의 SSH TCP 22 소스에 PC에서 실제 사용하는 공인 IPv4 `/32`를 허용합니다. VPN·네트워크 변경 시 출발지 IP도 달라질 수 있습니다.
 
 현재 PC의 출발지 IP와 운영 SSH 도달 여부는 PowerShell에서 확인합니다.
 
