@@ -162,13 +162,17 @@ function Invoke-SessionSmoke([string]$Bearer) {
     $startTime = [DateTimeOffset]::Parse($started.Body.startedAtUtc)
     $playerId = Invoke-TestSql "SELECT PlayerId FROM SurvivalGameSessions WHERE Id='$id';"
     $initialGold = [int](Invoke-TestSql "SELECT Gold FROM PlayerSaveData WHERE PlayerId='$playerId';")
+    # Wave two must satisfy the production 10-second-per-wave limit before Redis checks its order.
+    $waitMilliseconds = [Math]::Ceiling(($startTime.AddSeconds(21) - [DateTimeOffset]::UtcNow).TotalMilliseconds)
+    if ($waitMilliseconds -gt 0) { Start-Sleep -Milliseconds ([int]$waitMilliseconds) }
     $seconds = [Math]::Max(0, ([DateTimeOffset]::UtcNow - $startTime).TotalSeconds)
     $skipped = Invoke-Api 'POST' "/api/game-sessions/$id/waves" `
         @{ clearWave = 2; killZombies = 10; survivalTimeSeconds = $seconds } $Bearer
-    Assert-That ($skipped.Status -eq 409) 'Redis rejects a skipped wave.'
+    Assert-That ($skipped.Status -eq 409) "Redis rejects a skipped wave. Received HTTP $($skipped.Status)."
     $seconds = [Math]::Max(0, ([DateTimeOffset]::UtcNow - $startTime).TotalSeconds)
     $wave = @{ clearWave = 1; killZombies = 10; survivalTimeSeconds = $seconds }
     Assert-That ((Invoke-Api 'POST' "/api/game-sessions/$id/waves" $wave $Bearer).Status -eq 200) 'Redis stores wave one.'
+    $wave.survivalTimeSeconds = [Math]::Max(0, ([DateTimeOffset]::UtcNow - $startTime).TotalSeconds)
     Assert-That ((Invoke-Api 'POST' "/api/game-sessions/$id/waves" $wave $Bearer).Status -eq 409) 'Duplicate wave does not advance progress.'
     $progress = Invoke-Api 'GET' "/api/game-sessions/$id" $null $Bearer
     Assert-That ($progress.Body.clearWave -eq 1 -and $progress.Body.killZombies -eq 10) 'Session query reads Redis progress.'
