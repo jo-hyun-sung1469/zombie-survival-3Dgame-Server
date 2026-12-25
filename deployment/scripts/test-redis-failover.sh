@@ -24,7 +24,7 @@ if [[ "$(master_host)" != redis-primary ]]; then
   exit 1
 fi
 trap '"${compose[@]}" start redis-primary >/dev/null' EXIT
-[[ "$(redis_command redis-primary SET "$key" before EX 120)" == OK ]]
+[[ "$(redis_command redis-primary SET "$key" before EX 300)" == OK ]]
 
 replicated=false
 for ((attempt = 0; attempt < 30; attempt++)); do
@@ -32,6 +32,22 @@ for ((attempt = 0; attempt < 30; attempt++)); do
   sleep 1
 done
 [[ "$replicated" == true ]]
+
+# A successful PING does not establish that Sentinel has discovered the replica and its peers.
+ready=false
+for ((attempt = 0; attempt < 30; attempt++)); do
+  if [[ "$(redis_command redis-sentinel-1 -p 26379 SENTINEL CKQUORUM game-primary)" == OK* ]] &&
+     [[ "$(redis_command redis-sentinel-1 -p 26379 SENTINEL replicas game-primary)" == *redis-replica* ]]; then
+    ready=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$ready" != true ]]; then
+  echo "Sentinel이 장애 전환에 필요한 정족수 또는 replica를 확인하지 못했습니다." >&2
+  exit 1
+fi
+
 "${compose[@]}" stop redis-primary
 
 recovered=false
@@ -43,7 +59,10 @@ for ((attempt = 0; attempt < 60; attempt++)); do
   sleep 1
 done
 if [[ "$recovered" != true ]]; then
-  echo "Sentinel 승격 후 앱의 primary 연결이 복구되지 않았습니다." >&2
+  echo "Sentinel의 현재 primary: $(master_host)" >&2
+  redis_command redis-replica ROLE >&2
+  "${compose[@]}" logs --no-color --tail 60 redis-sentinel-1 redis-sentinel-2 redis-sentinel-3 redis-replica >&2
+  echo "Sentinel 승격 또는 앱의 primary 연결 복구가 완료되지 않았습니다." >&2
   exit 1
 fi
 [[ "$(redis_command redis-replica GET "$key")" == before ]]
