@@ -56,7 +56,7 @@ wait_for_app() {
 }
 
 mysql_exec() {
-  docker exec \
+  docker exec --interactive \
     -e "MYSQL_PWD=${mysql_password}" \
     "$mysql_container_name" \
     mysql \
