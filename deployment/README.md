@@ -1,8 +1,12 @@
 # Docker Compose 배포 가이드
 
+Grafana Cloud 연결·수집 범위·대시보드·검증 절차는 [관측 구성 안내](observability.md)를 참고하세요.
+
 ## 현재 운영 전략
 
-운영 서버는 AWS EC2의 Ubuntu이며, 현재 배포 계정은 `ubuntu`, 배포 경로는 `/home/ubuntu/zombie-survival-server`입니다. 앱·MySQL·Caddy를 Docker Compose로 운영하고 Main CD가 EC2에 직접 SSH로 접속해 배포합니다. Tailscale은 사용하지 않습니다. Windows PC의 Docker Desktop은 로컬 검증용이며 S3 백업은 기본적으로 비활성화되어 있습니다.
+2026-11-16 이전 방향은 **Google Cloud Compute Engine의 Ubuntu VM에서 기존 Docker Compose를 유지**하는 것입니다. 현재 Google Cloud 계정·프로젝트·VM은 생성 전입니다. 가입부터의 순서는 [Google Cloud 이전 안내](google-cloud.md)를 참고하세요. Main CD는 일반 Linux VM에 SSH로 배포하므로 대상 주소·사용자·키·호스트 지문을 새 VM에 맞추면 사용할 수 있습니다.
+
+이하 EC2 주소와 `/home/ubuntu/` 경로는 기존 운영 환경의 예시입니다. 새 VM에서는 실제 SSH 사용자와 그 사용자의 `~/zombie-survival-server`를 사용하세요. 기존에는 AWS EC2의 Ubuntu에서 앱·MySQL·Redis·Caddy를 Docker Compose로 운영했습니다. Tailscale은 사용하지 않습니다. Windows PC의 Docker Desktop은 로컬 검증용이며 S3 백업은 기본적으로 비활성화되어 있습니다.
 
 2026-10-05 운영 확인: 사용자가 공개 HTTPS `/live`, 앱 컨테이너의 DB healthcheck, Gmail 앱 비밀번호 교체 후 회원가입 인증 메일 전송 성공을 확인했습니다. 이 기록은 당시의 수동 검증 결과이며 이후 CD의 실행 결과와는 별개입니다.
 
@@ -18,6 +22,33 @@ curl.exe -i http://localhost:5000/health
 Gmail을 사용할 경우 `app.env`의 `SMTP_PASSWORD`에 새 Gmail 앱 비밀번호를 직접 입력해야 합니다. `app.env`는 Git에서 제외되며 `app.env.example`에는 실제 비밀값을 넣지 않습니다.
 
 ## 구성
+
+### Redis 세션 저장과 Sentinel
+
+Compose에는 Redis primary/replica 2개와 Sentinel 3개가 포함됩니다. 외부 Redis 포트는 공개하지 않으며 앱은 backend 네트워크의 Sentinel에서 현재 primary를 발견합니다. Redis 이미지는 공식 Redis 7.4.11 이미지 digest로 고정합니다. Redis 데이터와 Sentinel의 재작성 가능한 설정은 각각의 볼륨에 저장합니다. 초기 역할만 스크립트에서 설정해 승격 후 재시작 시 역할을 초기화하지 않습니다.
+
+`app.env`에 `REDIS_PASSWORD`를 추가하세요(32자 이상 무작위 영문·숫자·밑줄·하이픈). 로컬 `prepare-local-env.ps1`는 누락된 값을 자동 생성합니다. 실제 값은 공개 로그나 Git에 넣지 않습니다. 설정은 `RedisSession__Credentials__Password`, `RedisSession__Credentials__SentinelPassword`로 전달합니다. 기존 볼륨의 설정에도 자격증명이 저장되므로 비밀번호 교체 시 모든 Redis/Sentinel 설정을 함께 갱신하는 운영 절차가 필요합니다.
+
+EC2 Ubuntu에서 Redis 비밀번호를 처음 설정하려면 다음 명령을 실행합니다. `openssl rand -hex 32`는 무작위 32바이트를 64자리 16진수 문자열로 출력하며, Redis 설정을 직접 변경하지 않습니다. 출력된 문자열을 복사해 `nano`에서 기존 `REDIS_PASSWORD=` 줄에 붙여 넣으세요. 이미 설정한 값은 유지하세요. [OpenSSL 공식 문서](https://docs.openssl.org/3.1/man1/openssl-rand/)
+
+```bash
+cd ~/zombie-survival-server
+openssl rand -hex 32
+nano app.env
+chmod 600 app.env
+```
+
+장애 알림은 Discord 텍스트 채널 웹훅을 사용합니다. Discord의 **서버 설정 → 연동(Integrations) → 웹훅 → 새 웹훅**에서 알림 채널을 선택하고 **웹훅 URL 복사**를 누르세요. 해당 HTTPS 주소를 `app.env`의 `REDIS_ALERT_WEBHOOK_URL=`에 붙여 넣습니다. 봇 토큰은 필요하지 않습니다. 실제 URL에는 전송 권한이 있는 토큰이 포함되므로 공개 로그나 Git에 넣지 마세요. [Discord 웹훅 생성 안내](https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks)
+
+Discord payload는 `{ "content": "장애 메시지와 UTC 시각", "allowed_mentions": { "parse": [] } }`이며 멘션 알림은 비활성화합니다. Redis 접근 실패가 20초 이상 지속되면 알림을 보내고 지속 장애는 5분 간격으로 제한합니다. 복구하면 다음 장애를 새로 감지합니다. URL이 비어 있으면 오류 로그만 남습니다. readiness `/health`는 MySQL과 Redis 모두 검사하고 `/live`는 기존처럼 프로세스 생존을 검사합니다. [Discord 웹훅 API](https://docs.discord.com/developers/resources/webhook#execute-webhook)
+
+최초 비밀번호와 웹훅을 저장한 뒤 변경된 코드를 포함한 이미지를 기존 CD 절차로 배포하세요. CD는 EC2의 `app.env`를 덮어쓰지 않으며 앱 컨테이너를 재생성할 때 새 환경변수를 읽습니다. 이 문서의 생성 명령은 최초 설정용입니다. 운영 중 비밀번호를 교체할 때는 `app.env` 수정이나 컨테이너 재생성만으로 기존 Redis/Sentinel 볼륨의 비밀번호가 바뀌지 않습니다.
+
+Sentinel은 장애 시 replica를 승격하지만 비동기 복제 특성상 최근 확인된 쓰기도 유실될 수 있습니다. 같은 EC2의 컨테이너 세 개는 EC2 자체 장애를 견디지 못하므로 실제 호스트 장애 가용성에는 독립된 호스트의 Sentinel 배치가 필요합니다. [Redis Sentinel 공식 문서](https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/)
+
+Redis 장애 시 활성 진행/보상 검증은 503으로 거부하고, 유실된 기록은 클라이언트 값으로 복원하지 않습니다. MySQL에 확정한 결과는 Redis 장애 중에도 재지급 요청을 처리하며 이미 받은 보상을 추가 지급하지 않습니다. Redis·앱 서버의 UTC 시각은 동기화해야 합니다. 메모리는 인스턴스마다 256MB, `noeviction`으로 설정해 임의의 진행 기록 축출을 막습니다.
+
+배포 전 Docker가 실행된 환경에서 `deployment/scripts/test-auth-registration.ps1`를 실행하면 기존 인증 검증과 함께 실제 Redis Lua 웨이브 검증·누락/장애 거부·MySQL 동시 지급·TTL을 검사합니다. CI에도 같은 스모크 테스트를 연결했습니다. 별도의 disposable CI 구성에서는 `test-redis-failover.sh`로 primary 중단, replica 승격, 앱의 primary 연결 복구, 데이터 유지 및 이전 primary 재합류를 검사합니다. 운영 컨테이너로 장애 시험을 수행하지 마세요.
 
 - 앱: digest로 고정한 .NET 10 SDK/runtime, linux/amd64, 비루트 UID 1654, 포트 8080
 - DB: digest로 고정한 `mysql:8.4.10`, 외부 3306 포트 미공개

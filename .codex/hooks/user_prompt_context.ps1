@@ -27,25 +27,25 @@ function New-ContextForPrompt {
     $snippets = New-Object System.Collections.Generic.List[string]
     function Add-Snippet { param([string]$Text) if (-not $snippets.Contains($Text)) { $snippets.Add($Text) } }
 
-    if ($lower -match 'auth|login|register|jwt|token|claim|password|email|smtp|verification|인증|로그인|회원가입') {
+    if ($lower -match '\b(auth|login|register|jwt|token|claim|password|email|smtp|verification)\b|인증|로그인|회원가입') {
         Add-Snippet "[Zombie auth context] Use jwt-auth-flow: JWT identity comes from the userId claim; register duplicate username returns 409; invalid login returns 401; keep JWT and SMTP secrets in configuration/user secrets, never in source."
     }
-    if ($lower -match 'save|inventory|weapon|gold|player-data|무기|골드|저장') {
-        Add-Snippet "[Zombie save context] Use player-save-flow: player identity is read from JWT, Gold must be non-negative, WeaponStates is required, weapon names must exist in the firearm catalog, and omitted weapon rows are removed by current upsert semantics."
+    if ($lower -match '\b(save|inventory|weapon|gold|player-data)\b|무기|골드|저장') {
+        Add-Snippet "[Zombie save context] Use player-save-flow: player identity is read from JWT, there is no client save upload (gold, ownership, and stats change only through server-owned reward/gacha/upgrade flows), and weapon names must exist in the firearm catalog."
     }
-    if ($lower -match 'ef|dbcontext|mysql|database|query|include|tracking|performance|slow|성능|쿼리|데이터베이스') {
+    if ($lower -match '\b(ef|dbcontext|mysql|database|query|include|tracking|performance|slow)\b|성능|쿼리|데이터베이스') {
         Add-Snippet "[Zombie persistence/performance context] Use efcore-mysql-persistence: read-only EF queries should use AsNoTracking; pass CancellationToken into async EF calls; Include only the relationships the service actually needs; add and review migrations for schema changes."
     }
-    if ($lower -match 'gacha|rng|random|probability|reward|roulette|가챠|확률|보상') {
+    if ($lower -match '\b(gacha|rng|random|probability|reward|roulette)\b|가챠|확률|보상') {
         Add-Snippet "[Zombie gacha/security context] RNG and reward decisions must be server-side only. Do not accept client seed, selected reward, rarity, probability, or cost override fields."
     }
-    if ($lower -match 'controller|service|dto|contract|endpoint|api|architecture|아키텍처|컨트롤러|서비스') {
+    if ($lower -match '\b(controller|service|dto|contract|endpoint|api|architecture)\b|아키텍처|컨트롤러|서비스') {
         Add-Snippet "[Zombie API context] Use aspnet-api-arch: flow is Controller -> Service -> DbContext or Options; controllers handle HTTP only; services own business rules; all async controller/service methods pass CancellationToken."
     }
-    if ($lower -match 'security|secret|hardcode|rate|abuse|취약|보안|비밀|하드코딩') {
+    if ($lower -match '\b(security|secret|hardcode|rate|abuse)\b|취약|보안|비밀|하드코딩') {
         Add-Snippet "[Zombie security context] Use security-checklist: block hardcoded secrets, reject client-supplied identity, keep gacha/server-authority decisions on the server, and check rate limits for login, verification, gacha, and expensive endpoints."
     }
-    if ($lower -match 'commit|pr|pull request|hook|skill|agent|하네스|훅|스킬|커밋') {
+    if ($lower -match '\b(commit|pr|pull request|hook|skill|agent)\b|하네스|훅|스킬|커밋') {
         Add-Snippet "[Zombie harness context] For harness/workflow/multi-file changes, update .codex/change-summaries/CHANGE_SUMMARY.md in Korean with date, purpose, changed areas, verification, and remaining decisions."
     }
 

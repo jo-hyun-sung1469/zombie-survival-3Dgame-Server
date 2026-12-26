@@ -12,13 +12,7 @@ description: >
 
 ## Guardrail Check
 
-Before proposing or applying a security fix, inspect the relevant configuration, auth flow, persistence code, and current git state.
-
-If the fix has meaningful tradeoffs, present exactly three options and mark one as `(Recommended)`.
-Use the options to separate minimal safe fixes, broader hardening, and documented follow-ups.
-Limit security decision conversations to 25 turns for important findings and 15 turns for minor findings.
-If the limit is reached, summarize the remaining choice and recommend the safest actionable path.
-Do not offer insecure options as valid choices; if a critical issue is present, state that it must be fixed before merge.
+Inspect the relevant configuration, auth flow, persistence code, and git state first. If a fix has meaningful tradeoffs, follow the three-option rule in `AGENTS.md`; never offer an insecure option, and state that a Critical issue must be fixed before merge.
 
 ### 1. Anti-Cheat
 
@@ -95,6 +89,15 @@ var secret = configuration["Jwt:SecretKey"]
 - Are EF Core uniqueness constraints aligned with service assumptions?
 - Are duplicate legacy rows handled without crashing privileged endpoints?
 - Do startup migrations and seeding avoid writing secrets or destructive schema changes?
+```
+
+### 7. Reward And Game Session
+
+```text
+- Are KillZombies/ClearWave/SurvivalTimeSeconds validated against server-recorded Redis progress, not trusted from the claim request?
+- Is the reward claim idempotent (unique SessionId) and bound to the authenticated user?
+- Do wave reports use server time and reject impossible jumps (SessionProgressValidator)?
+- Does a Redis outage fail safely instead of granting unverified rewards?
 ```
 
 ## Audit Output Format

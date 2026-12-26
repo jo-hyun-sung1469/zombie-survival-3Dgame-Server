@@ -7,14 +7,18 @@ description: JWT authentication workflow for this project. Use when modifying re
 
 ## Current Endpoints
 
-- `POST /api/auth/register`
-- `POST /api/auth/login`
-- `GET /api/auth/me`
+Routes live in `Auth/AuthController.cs` (`api/auth`):
+
+- `GET register/username-availability` (rate limited)
+- `POST register/email-code`, `POST register/email-code/verify` (email verification, rate limited)
+- `POST register`, `POST login` (anonymous, rate limited)
+- `GET me` (authorized)
 
 ## Current Services
 
-- `DbAuthService`: registration and credential validation
+- `DbAuthService`: registration, email verification, and credential validation
 - `JwtTokenService`: access-token generation
+- `SmtpEmailSender` (`IEmailSender`): verification mail delivery
 
 ## Token Contract
 
@@ -50,7 +54,7 @@ If you rename or remove claims, update every consumer in controllers and any fut
 
 ## Authorization Rules
 
-- Anonymous access only on register/login endpoints.
+- Anonymous access only on the register/login/verification endpoints; each has a rate-limit policy from `RateLimitPolicyNames`.
 - Endpoints using player identity must fail fast if `userId` claim is missing.
 - When adding new authenticated endpoints, read identity from claims, not from client-supplied body fields.
 

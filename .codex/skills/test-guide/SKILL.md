@@ -17,81 +17,29 @@ description: >
 
 ## Test Structure — Given-When-Then
 
+Tests live in `zombie_survival-3Dgame_Server.Tests/{Domain}/` and mirror the domain folders. Real example: `Reward/RewardCalculatorTests.cs`.
+
 ```csharp
-public class GachaSystemTests
+public sealed class RewardCalculatorTests
 {
-    private readonly IGachaService _gachaService;
-    private readonly GachaSystem _sut; // System Under Test
-
-    public GachaSystemTests()
+    [Theory]
+    [InlineData(100f, 2, 10, 550)]
+    public void Calculate_ValidInputs_ReturnsTruncatedGold(
+        float survivalTime, int clearWave, int killZombies, int expectedGold)
     {
-        _gachaService = Substitute.For<IGachaService>();
-        _sut = new GachaSystem(_gachaService);
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_ValidRequest_ReturnsGachaResult()
-    {
-        // Given
-        var request = new GachaRequest { PlayerId = 1L };
-        var dto = new GachaResultDto
-        {
-            ItemId = "sword_epic_001",
-            Rarity = Rarity.EPIC,
-            PityCount = 42
-        };
-        _gachaService.PullAsync(1L, Arg.Any<CancellationToken>())
-                     .Returns(dto);
+        // Given: inputs come from the theory.
 
         // When
-        var result = await _sut.ExecuteAsync(request);
+        var result = RewardCalculator.Calculate(survivalTime, clearWave, killZombies);
 
         // Then
-        result.ItemId.Should().Be("sword_epic_001");
-        result.Rarity.Should().Be(Rarity.EPIC);
-        await _gachaService.Received(1).PullAsync(1L, Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_InvalidPlayerId_ThrowsGameException()
-    {
-        // Given
-        var request = new GachaRequest { PlayerId = -1L };
-
-        // When
-        var act = () => _sut.ExecuteAsync(request);
-
-        // Then
-        await act.Should().ThrowAsync<GameException>()
-                 .WithMessage("Invalid player ID.");
+        result.Should().Be(expectedGold);
     }
 }
 ```
 
----
-
-## NSubstitute Patterns
-
-```csharp
-// Create a mock
-var service = Substitute.For<IGachaService>();
-
-// Set return value
-service.PullAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
-       .Returns(new GachaResultDto { ... });
-
-// Throw an exception
-service.PullAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
-       .ThrowsAsync(new GameException("Error"));
-
-// Void / Task method
-service.RecordAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
-       .Returns(Task.CompletedTask);
-
-// Verify call count
-await service.Received(1).PullAsync(1L, Arg.Any<CancellationToken>());
-await service.DidNotReceive().PullAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
-```
+- Mock collaborators with NSubstitute: `Substitute.For<IGameSessionService>()`, `.Returns(...)`, `Received(1)` / `DidNotReceive()`.
+- Use the EF Core InMemory provider for persistence tests (see `Data/PlayerSaveConcurrencyTests.cs`); see `GameSession/SessionTestServices.cs` for shared fakes.
 
 ---
 
@@ -100,11 +48,6 @@ await service.DidNotReceive().PullAsync(Arg.Any<long>(), Arg.Any<CancellationTok
 ```
 {Method}_{Condition}_{ExpectedResult}
 ```
-
-Examples:
-- `ExecuteAsync_ValidRequest_ReturnsGachaResult`
-- `ExecuteAsync_InvalidPlayerId_ThrowsGameException`
-- `SelectByWeight_AllZeroWeights_ReturnsFallback`
 
 ---
 
@@ -115,10 +58,10 @@ Examples:
 dotnet test
 
 # Specific project
-dotnet test GameServer.Tests/
+dotnet test .\zombie_survival-3Dgame_Server.Tests\zombie_survival-3Dgame_Server.Tests.csproj
 
 # Specific class
-dotnet test --filter "FullyQualifiedName~GachaSystemTests"
+dotnet test --filter "FullyQualifiedName~RewardCalculatorTests"
 
 # Verbose output
 dotnet test --logger "console;verbosity=detailed"
@@ -128,7 +71,7 @@ dotnet test --logger "console;verbosity=detailed"
 
 ## Rules
 
-- No real network or DB calls — replace everything with mocks
+- No real network, MySQL, SMTP, or Redis calls in unit tests — use mocks, fakes, or EF InMemory
 - No `Thread.Sleep` / `Task.Delay` — use `CancellationToken` or virtual time
 - Max 5 assertions (Then) per test — split if you need more
 - When testing server-authoritative logic, always use values the client could plausibly manipulate as input

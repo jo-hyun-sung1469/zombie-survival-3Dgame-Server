@@ -161,6 +161,60 @@ namespace zombie_survival_3Dgame_Server.Data.Migrations
                     b.ToTable("FirearmDefinitions");
                 });
 
+            modelBuilder.Entity("zombie_survival_3Dgame_Server.GameSession.Models.SurvivalGameSession", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("ActivePlayerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int?>("AwardedGold")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ClaimedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("ClearWave")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("KillZombies")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PlayerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<float>("SurvivalTimeSeconds")
+                        .HasColumnType("float");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActivePlayerId")
+                        .IsUnique();
+
+                    b.HasIndex("CompletedAtUtc");
+
+                    b.HasIndex("StartedAtUtc");
+
+                    b.HasIndex("PlayerId", "StartedAtUtc");
+
+                    b.ToTable("SurvivalGameSessions");
+                });
+
             modelBuilder.Entity("zombie_survival_3Dgame_Server.Inventory.Models.PlayerSaveData", b =>
                 {
                     b.Property<int>("Id")
@@ -270,6 +324,15 @@ namespace zombie_survival_3Dgame_Server.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("PlayerStatUpgradeStates");
+                });
+
+            modelBuilder.Entity("zombie_survival_3Dgame_Server.GameSession.Models.SurvivalGameSession", b =>
+                {
+                    b.HasOne("zombie_survival_3Dgame_Server.Auth.Models.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("zombie_survival_3Dgame_Server.Inventory.Models.PlayerWeaponState", b =>

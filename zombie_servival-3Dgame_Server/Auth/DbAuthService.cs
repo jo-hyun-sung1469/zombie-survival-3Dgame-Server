@@ -170,6 +170,7 @@ public sealed class DbAuthService(
         };
     }
 
+    //로그인 함수
     public async Task<AuthenticatedUser?> ValidateCredentialsAsync(
         string userName,
         string password,
@@ -184,9 +185,10 @@ public sealed class DbAuthService(
             return null;
         }
 
+        //입력한 비밀번호를 해싱 했을때 값이 같은지 확인하는 기능
         var result = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password);
         if (result is PasswordVerificationResult.Failed)
-        {
+        {   
             return null;
         }
 
@@ -201,6 +203,7 @@ public sealed class DbAuthService(
     public async Task<RegisterResult> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken)
     {
         var normalizedEmail = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        //이미 회원가입한 이메일인지 확인
         var exists = await dbContext.Users.AnyAsync(
             x => x.Email == normalizedEmail, cancellationToken);
 
@@ -234,6 +237,7 @@ public sealed class DbAuthService(
             return new RegisterResult { Status = RegisterStatus.EmailMismatch };
         }
 
+        //이름 중복인지 다시 한번더 확인
         if (!await IsUserNameAvailableAsync(request.UserName, cancellationToken))
         {
             return new RegisterResult { Status = RegisterStatus.DuplicateUserName };
@@ -246,9 +250,9 @@ public sealed class DbAuthService(
             Role = "Player",
             CreatedAtUtc = now
         };
-        user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
+        user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);   
         verificationCode.ConsumedAtUtc = now;
-        verificationCode.MarkChanged();
+        verificationCode.MarkChanged(); 
 
         dbContext.Users.Add(user);
         try
@@ -302,8 +306,8 @@ public sealed class DbAuthService(
         CancellationToken cancellationToken)
     {
         // SaveChanges rolls back the database transaction, but leaves tracked changes in memory.
-        dbContext.Entry(user).State = EntityState.Detached;
-        await dbContext.Entry(verificationCode).ReloadAsync(cancellationToken);
+        dbContext.Entry(user).State = EntityState.Detached;//변경사항 추적되지 않도록 변경
+        await dbContext.Entry(verificationCode).ReloadAsync(cancellationToken);//verificationCode의 변경한 값을 db에 저장한 값으로 되될림 
     }
 
     private static string GenerateNumericCode(int length)

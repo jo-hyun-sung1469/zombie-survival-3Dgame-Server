@@ -10,17 +10,22 @@ using Microsoft.IdentityModel.Tokens;
 using MySqlConnector;
 using zombie_survival_3Dgame_Server.Auth;
 using zombie_survival_3Dgame_Server.Common;
+using zombie_survival_3Dgame_Server.Common.Observability;
 using zombie_survival_3Dgame_Server.Data;
 using zombie_survival_3Dgame_Server.Firearm;
 using zombie_survival_3Dgame_Server.Firearm.Configuration;
 using zombie_survival_3Dgame_Server.Gacha;
+using zombie_survival_3Dgame_Server.GameSession;
+using zombie_survival_3Dgame_Server.GameSession.Progress;
 using zombie_survival_3Dgame_Server.Inventory;
 using zombie_survival_3Dgame_Server.Options;
 using zombie_survival_3Dgame_Server.Player;
+using zombie_survival_3Dgame_Server.Reward;
 using zombie_survival_3Dgame_Server.WeaponUpgrade;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile("player-defaults.local.json", optional: true, reloadOnChange: true);
+builder.AddGameObservability();
 var trustedProxyNetwork = GetTrustedProxyNetwork(builder.Configuration, builder.Environment);
 
 // Add services to the container.
@@ -81,6 +86,27 @@ builder.Services.AddAuthorization();
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<PersistenceConflictExceptionHandler>();
+builder.Services.AddExceptionHandler<RedisSessionExceptionHandler>();
+builder.Services.AddOptions<RedisSessionOptions>()
+    .Bind(builder.Configuration.GetSection(RedisSessionOptions.SectionName))
+    .Validate(x => !string.IsNullOrWhiteSpace(x.Connection), "Redis connection is required.")
+    .Validate(x => double.IsFinite(x.TimeToleranceSeconds) && x.TimeToleranceSeconds is >= 0 and <= 60,
+        "Redis time tolerance must be between 0 and 60 seconds.")
+    .Validate(x => x.EndedTtlSeconds == 30 && x.RetentionDays == 3 && x.FailureAlertSeconds is >= 5 and <= 300,
+        "Redis TTL must be 30 seconds, retention 3 days and alert delay between 5 and 300 seconds.")
+    .Validate(x => string.IsNullOrWhiteSpace(x.AlertWebhookUrl)
+        || (Uri.TryCreate(x.AlertWebhookUrl, UriKind.Absolute, out var uri) && uri.Scheme == "https"),
+        "Redis alert webhook must be an HTTPS URL.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<RedisSessionConnection>();
+builder.Services.AddSingleton<IGameSessionProgressStore, RedisGameSessionProgressStore>();
+builder.Services.AddScoped<SessionProgressValidator>();
+builder.Services.AddScoped<ISessionProgressService, SessionProgressService>();
+builder.Services.AddSingleton<RedisSessionHealthCheck>();
+builder.Services.AddHealthChecks().AddCheck<RedisSessionHealthCheck>("redis", tags: ["ready"]);
+builder.Services.AddHttpClient("RedisAlert", client => client.Timeout = TimeSpan.FromSeconds(5)).RemoveAllLoggers();
+builder.Services.AddHostedService<RedisSessionMonitor>();
+builder.Services.AddHostedService<SessionRetentionService>();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -95,7 +121,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
     options.KnownIPNetworks.Add(network);
 });
-builder.Services.AddRateLimiter(options =>
+builder.Services.AddRateLimiter(options =>//요청횟수 제한
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy(
@@ -124,7 +150,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
     var databaseName = builder.Configuration["Database:Name"];
     var databaseUser = builder.Configuration["Database:User"];
     var databaseCredential = builder.Configuration["Database:Credential"];
-
+    
     if (string.IsNullOrWhiteSpace(databaseHost)
         || string.IsNullOrWhiteSpace(databaseName)
         || string.IsNullOrWhiteSpace(databaseUser)
@@ -146,7 +172,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
         Port = builder.Configuration.GetValue<uint?>("Database:Port") ?? 3306,
         Database = databaseName,
         UserID = databaseUser,
-        CharacterSet = "utf8mb4",
+        CharacterSet = "utf8mb4",   
         SslMode = databaseSslMode,
         AllowPublicKeyRetrieval =
             IsInternalDatabaseHost(databaseHost) && databaseSslMode == MySqlSslMode.Disabled
@@ -160,8 +186,8 @@ builder.Services.AddDbContext<GameDbContext>(options =>
     options.UseMySql(connectionString, GameDbContextFactory.MySqlServerVersion));
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<GameDbContext>(
-        "mysql",
-        failureStatus: HealthStatus.Unhealthy,
+        "mysql",    
+        failureStatus: HealthStatus.Unhealthy,          
         tags: ["ready"]);
 builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
@@ -174,6 +200,11 @@ builder.Services.AddScoped<IFirearmService, FirearmService>();
 builder.Services.AddScoped<IWeaponUpgradeService, WeaponUpgradeService>();
 builder.Services.AddScoped<IPlayerService, PlayerService>();
 builder.Services.AddScoped<IPlayerStatUpgradeService, PlayerStatUpgradeService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<ISurvivalRewardService, SurvivalRewardService>();
+builder.Services.AddScoped<SurvivalGameSessionService>();
+builder.Services.AddScoped<IGameSessionService>(services => services.GetRequiredService<SurvivalGameSessionService>());
+builder.Services.AddScoped<IServerGameSessionRecorder>(services => services.GetRequiredService<SurvivalGameSessionService>());
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
@@ -215,7 +246,7 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 app.MapHealthChecks("/live", new HealthCheckOptions
 {
     Predicate = _ => false
-}).AllowAnonymous();
+}).AllowAnonymous();    
 app.MapControllers();
 
 app.Run();

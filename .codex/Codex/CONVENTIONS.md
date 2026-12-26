@@ -15,7 +15,7 @@
 | Public types | `PascalCase` |
 | Async methods | `Async` suffix |
 | DTOs | `init` only |
-| Enums | `UPPER_CASE` |
+| Enums | `PascalCase` members (matches existing code) |
 | Nullable refs | Enabled — no `!` abuse |
 | Dependencies | Minimize external libs |
 | Comments | Only where logic is not obvious |
@@ -40,11 +40,10 @@ Log the following in all domains:
 | Domain | What to log |
 |--------|------------|
 | Auth | Login attempts, registration, token issuance |
-| Inventory | Save events, weapon state changes |
+| Inventory / WeaponUpgrade | Weapon state changes |
 | Gacha | Every pull result with rarity and item ID |
-| Reward | Kill count milestones, reward granted |
-| GameSession | Session start, resume, restart, wave reached |
-| Zombie | Wave start, difficulty tier applied |
+| Reward | Reward granted and rejected claims |
+| GameSession | Session start, wave reports, Redis failures |
 
 Use structured logging with named placeholders — no string interpolation:
 
